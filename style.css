@@ -316,3 +316,24 @@ mark.ok.is-great { box-shadow: inset 0 0 0 1.5px #c98a2e; }
 @media (prefers-color-scheme: dark) {
   .great, .great-msg { color: #e6a95a; }
 }
+
+/* 入口と設定 */
+.tagline { font-family: var(--serif); font-size: 1.1em; color: var(--accent); margin: 4px 0 0; letter-spacing: .08em; }
+.entry { margin: 0 0 20px; }
+.entry h2 { font-family: var(--serif); font-size: 1.25em; margin: 0 0 10px; }
+.entry-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+button.entry-card { display: flex; flex-direction: column; gap: 4px; text-align: start; padding: 14px 16px !important; border-radius: 12px !important; background: var(--paper); border: 1px solid var(--line) !important; }
+.entry-card b { font-family: var(--serif); font-size: 1.15em; color: var(--accent); }
+.entry-card span { font-size: .85em; color: var(--muted); line-height: 1.5; }
+.entry-now { margin: 0 0 16px; font-size: .9em; }
+.entry-now .link { margin-inline-start: 8px; }
+.modal fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; padding: 8px 14px 10px; }
+.modal legend { font-weight: 700; padding: 0 6px; }
+.opt-line { display: block; margin: 6px 0; }
+body[data-font="l"] .paper { font-size: 1.3em; }
+body[data-font="xl"] .paper { font-size: 1.5em; }
+@media (max-width: 480px) {
+  body[data-font="l"] .paper { font-size: 1.2em; }
+  body[data-font="xl"] .paper { font-size: 1.38em; }
+}
+.badge-done { display: inline-block; font-size: .85em; color: #fff; background: var(--accent); border-radius: 999px; padding: 0 8px; margin-inline-start: 6px; }

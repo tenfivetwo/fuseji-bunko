@@ -23,6 +23,7 @@
       id: 'hyakuwa',
       title: 'ひとページ文庫',
       intro: '1ページで終わる短い話。やさしい話から順に並んでいます。同じ難易度を3話こなすと、次の難易度が開きます。',
+      introOpen: '1ページで終わる短い話。ロックを外しているので、どの難易度からでも読めます。',
       collection: true,
       pages,
       order: pages.map((_, i) => i).sort((a, b) => pages[a].level - pages[b].level || a - b),
@@ -42,6 +43,19 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DIR_KEY = 'fuseji-bunko-dir';
   let dir = (() => { try { return localStorage.getItem(DIR_KEY) || 'v'; } catch (e) { return 'v'; } })();
+  // ---- 設定（ブラウザ内だけ） ----
+  // entry: 入口（はじめて・子ども／大人の腕だめし／書く練習）
+  // unlockAll: 難易度のロックを外す　pick: Lv.3〜4 を書かずに候補から選ぶ　font: 本文の文字の大きさ
+  const PREFS_KEY = 'fuseji-bunko-prefs';
+  const prefs = Object.assign({ entry: '', unlockAll: false, pick: false, font: 'm' },
+    (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
+  const savePrefs = () => storageSet(PREFS_KEY, JSON.stringify(prefs));
+  const ENTRIES = {
+    kids: { name: 'はじめて・子ども', desc: 'Lv.1 の選ぶ問題から。同じ難易度を3話こなすと、次の難易度が開きます', lv: 1, unlock: false },
+    adult: { name: '大人の腕だめし', desc: 'Lv.3 の書く問題から。どの難易度もすぐに遊べます', lv: 3, unlock: true },
+    write: { name: '書く練習', desc: 'Lv.5〜6 の句や文を書く問題から。良い表現で書くと点が上がります', lv: 5, unlock: true },
+  };
+  const FONTS = { m: '標準', l: '大きい', xl: 'とても大きい' };
   const stars = r => r > 1 ? '★★★✦' : r >= 0.9 ? '★★★' : r >= 0.6 ? '★★☆' : r > 0 ? '★☆☆' : '☆☆☆';
 
   // ---- 記録（ブラウザ内だけ） ----
@@ -202,6 +216,7 @@
 
   function applyDir() {
     document.body.classList.toggle('vertical', dir === 'v');
+    document.body.dataset.font = prefs.font;
     document.querySelectorAll('[data-act="dir"]').forEach(b => b.classList.toggle('on', b.dataset.v === dir));
     updateScrollHint();
   }
@@ -221,6 +236,7 @@
   const levelsOf = st => [...new Set(st.pages.map(pg => pg.level))].sort((a, b) => a - b);
   const playedAt = (st, p, lv) => Object.keys(p.best).filter(i => st.pages[i] && st.pages[i].level === lv).length;
   function levelOpen(st, p, lv) {
+    if (prefs.unlockAll) return true;
     const lvs = levelsOf(st);
     const k = lvs.indexOf(lv);
     if (k <= 0) return true;
@@ -258,8 +274,10 @@
     app.innerHTML = `
       <header class="hero">
         <div class="hero-top"><h1><img class="logo" src="icon.svg" alt="">ふせじ文庫</h1>${dirSwitch()}</div>
+        <p class="tagline">物語で当てる、言葉の推理パズル</p>
         <p>小説の一部が伏字になっています。前後の流れを読んで、入る言葉を当ててください。<br>ページが進むほど伏字が増え、選ぶ → 書く → 文をまるごと書く、と難しくなっていきます。</p>
       </header>
+      ${renderEntry()}
       ${STORIES.map((st, si) => {
         if (st.collection) return renderCollection(st, si);
         const p = getProg(st.id);
@@ -304,6 +322,67 @@
     if (item) item.scrollIntoView({ block: 'center' });
   }
 
+  // 入口：最初に「どこから始めるか」を選んでもらう。選んだあとは小さな行にする
+  function renderEntry() {
+    if (prefs.entry && ENTRIES[prefs.entry]) {
+      return `<p class="entry-now">入口：<b>${esc(ENTRIES[prefs.entry].name)}</b>${prefs.unlockAll ? '（ロックなし）' : ''}
+        <button class="link" data-act="entry-change">入口を変える</button>
+        <button class="link" data-act="settings">設定</button></p>`;
+    }
+    return `<section class="entry">
+      <h2>どこから始めますか？</h2>
+      <div class="entry-cards">${Object.entries(ENTRIES).map(([k, e]) => `<button class="entry-card" data-act="entry" data-v="${k}"><b>${esc(e.name)}</b><span>${esc(e.desc)}</span></button>`).join('')}</div>
+      <p class="muted small">あとから「入口を変える」で選び直せます。文字の大きさなどは「設定」で変えられます。<button class="link" data-act="settings">設定</button></p>
+    </section>`;
+  }
+  function chooseEntry(k) {
+    const e = ENTRIES[k];
+    if (!e) return;
+    prefs.entry = k;
+    prefs.unlockAll = e.unlock;
+    savePrefs();
+    storageSet(LASTLV_KEY, String(e.lv));
+    // その難易度の、まだ読んでいない最初の話を開く
+    const si = STORIES.findIndex(st => st.id === 'hyakuwa');
+    if (si < 0) { renderHome(); return; }
+    const st = STORIES[si];
+    const p = getProg(st.id);
+    const atLv = st.order.filter(k2 => st.pages[k2].level >= e.lv);
+    const k3 = atLv.find(k2 => p.best[k2] === undefined);
+    openPage(si, k3 !== undefined ? k3 : atLv[0]);
+  }
+
+  function openSettings() {
+    const radio = (name, v, label) => `<label class="opt-line"><input type="radio" name="${name}" value="${v}" ${String(prefs[name]) === String(v) ? 'checked' : ''} data-pref="${name}"> ${label}</label>`;
+    const check = (name, label, note) => `<label class="opt-line"><input type="checkbox" ${prefs[name] ? 'checked' : ''} data-pref="${name}"> ${label}${note ? `<span class="muted small">　${note}</span>` : ''}</label>`;
+    openModal(`
+      <h3>設定</h3>
+      <fieldset><legend>本文の文字の大きさ</legend>${Object.entries(FONTS).map(([k, l]) => radio('font', k, l)).join('')}</fieldset>
+      <fieldset><legend>遊び方</legend>
+        ${check('unlockAll', '難易度のロックを外す', 'どの難易度もすぐに遊べます')}
+        ${check('pick', 'Lv.3〜4 は書かずに候補から選ぶ', 'スマホで書くのが大変なときに')}
+      </fieldset>
+      <div class="row"><button class="primary" data-act="modal-close">閉じる</button></div>`);
+  }
+
+  // 書かずに選ぶとき（Lv.3〜4）の、まちがいの候補。ほかの話の答えから、文字数の近いものを選ぶ
+  let dummyPool = null;
+  function autoDummies(b) {
+    if (!dummyPool) {
+      dummyPool = [];
+      STORIES.forEach(st => st.pages.forEach(pg => {
+        if (pg.level < 3 || pg.level > 4) return;
+        parsePage(pg.text).blanks.forEach(x => { if (x.kind === 'word') dummyPool.push(x.answers[0]); });
+      }));
+      dummyPool = [...new Set(dummyPool)];
+    }
+    const ans = b.answers.map(norm);
+    const len = [...b.answers[0]].length;
+    const kanji = /[㐀-鿿々]/.test(b.answers[0]);
+    const fit = dummyPool.filter(w => !ans.includes(norm(w)) && Math.abs([...w].length - len) <= 1 && /[㐀-鿿々]/.test(w) === kanji);
+    return shuffle(fit.length >= 3 ? fit : dummyPool.filter(w => !ans.includes(norm(w)))).slice(0, 3);
+  }
+
   // 短編集の目次：難易度ごとにまとめる
   function renderCollection(st, si) {
     const p = getProg(st.id);
@@ -317,7 +396,7 @@
     return `
       <section class="story">
         <h2>${esc(st.title)}</h2>
-        <p class="intro">${esc(st.intro || '')}</p>
+        <p class="intro">${esc(prefs.unlockAll && st.introOpen ? st.introOpen : st.intro || '')}</p>
         <div class="row">
           ${!anyPlayed ? `<button class="primary" data-act="open" data-s="${si}" data-p="0">第1話から</button>`
             : unread >= 0 ? `<button class="primary" data-act="open" data-s="${si}" data-p="${unread}">つづきから（第${storyNo(st, unread)}話）</button>` : ''}
@@ -332,7 +411,7 @@
           return `<details class="lvgroup" ${lv === showLv ? 'open' : ''}>
             <summary>
               <span class="lv-badge lv${lv}">Lv.${lv}</span> <b>${esc((LEVELS[lv] || LEVELS[6]).name)}</b>
-              <span class="muted small">${open ? `${done} / ${idx.length} 話` : `Lv.${prevLv} を${UNLOCK_COUNT}話こなすと開きます`}</span>
+              <span class="muted small">${open ? `${done} / ${idx.length} 話${done === idx.length ? ' <span class="badge-done">全話読了</span>' : ''}` : `Lv.${prevLv} を${UNLOCK_COUNT}話こなすと開きます`}</span>
             </summary>
             <ol class="toc">
               ${idx.map(pi => {
@@ -356,16 +435,20 @@
     const page = story.pages[pi];
     if (story.collection) storageSet(LASTLV_KEY, String(page.level));
     const { blanks, paras } = parsePage(page.text);
+    // 設定で「Lv.3〜4 は書かずに選ぶ」にしているときは、言葉の伏字を選ぶ問題にする
+    const pick = prefs.pick && (page.level === 3 || page.level === 4);
+    const baseLv = LEVELS[page.level] || LEVELS[6];
     closeReader();
     closeEditor(false);
     const paraOf = [];
     paras.forEach((p, k) => p.parts.forEach(part => { if (part.t === 'blank') paraOf[part.i] = k; }));
     S = {
       si, pi, story, page, blanks, paras, paraOf, dialog: touchUI(),
-      lv: LEVELS[page.level] || LEVELS[6],
+      lv: pick ? { ...baseLv, mode: 'choice', desc: '候補から選びます（設定で「書かずに選ぶ」にしています）' } : baseLv,
+      pick,
       values: blanks.map(() => ''),
       hinted: blanks.map(() => false),
-      choices: blanks.map(b => b.kind === 'word' ? shuffle([b.answers[0], ...b.dummies]) : null),
+      choices: blanks.map(b => b.kind === 'word' ? shuffle([b.answers[0], ...(b.dummies.length ? b.dummies : pick ? autoDummies(b) : [])]) : null),
       checked: false, raw: blanks.map(() => 0), yomi: blanks.map(() => ''), self: [], warned: false,
       // Lv.4 からは答え合わせを3回まで。1・2回目は合っている伏字だけを開き（locked）、ほかは ×／△ の印だけ（missed）
       attempt: 0, locked: blanks.map(() => false), missed: blanks.map(() => 0),
@@ -881,7 +964,20 @@
       case 'save-code': saveCodeFile(); break;
       case 'do-import': doImport(); break;
       case 'modal-close': closeModal(); break;
+      case 'entry': chooseEntry(el.dataset.v); break;
+      case 'entry-change': prefs.entry = ''; savePrefs(); renderHome(); break;
+      case 'settings': openSettings(); break;
     }
+  });
+
+  // 設定の窓：変えたらすぐ保存して反映する
+  document.addEventListener('change', e => {
+    const k = e.target.dataset && e.target.dataset.pref;
+    if (!k) return;
+    prefs[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    savePrefs();
+    applyDir();
+    if (!S) renderHome();
   });
 
   // ---- 書き出し・読み込みの窓 ----
