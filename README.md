@@ -189,6 +189,17 @@
 | 漢字の読みと目安（`kanji.js`、`kanji-level.js`） | CC BY-SA 4.0。KANJIDIC2 由来（`licenses/KANJIDIC2.md`、全文は `licenses/CC-BY-SA-4.0.txt`） |
 | QR を描く部品（`vendor/qrcode.js`） | MIT（`licenses/qrcode-generator.txt`） |
 | 名作の一節（`meisaku/`） | 著作権の切れた作品。青空文庫から（`licenses/AOZORA.md`） |
+| ふりがな（`furigana.js`） | 物語・名作と同じ扱い。読みは kuromoji と IPA 辞書で自動で付けた（`licenses/FURIGANA.md`） |
+
+## まだやっていないこと（作者が決めること）
+
+くわしくは `docs/store-listing.md`。
+
+- **遊ばれているかを数える**：いまは「データを集めない」方針で、遊んだ人の数も共有の数も数えていない（外部のアクセス解析も入れていない）。入れるかどうかは作者が決める。集めずに数える案（ストアの管理画面の数字、12人テストの聞き取り、任意の「遊んでいます」窓口、共有文の検索）は docs に書いた
+- **ストアに出す**：Google Play の12人×14日のテスト、iPhone の組み立てと審査（作者のアカウントと実機が要る）
+- **アプリならではの機能**：毎朝の「今日の一話」通知、ウィジェット（アプリに包むときに作る）
+- **iPhone の縦書き**：表示部品の不具合の報告があり、実機で未確認
+- **物語の英訳**、話ごとの JLPT の目安、読者の投稿、お金の形（物語パック・Pro など）
 
 ## 生成 AI の使い方
 
