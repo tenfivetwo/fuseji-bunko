@@ -337,3 +337,28 @@ body[data-font="xl"] .paper { font-size: 1.5em; }
   body[data-font="xl"] .paper { font-size: 1.38em; }
 }
 .badge-done { display: inline-block; font-size: .85em; color: #fff; background: var(--accent); border-radius: 999px; padding: 0 8px; margin-inline-start: 6px; }
+
+/* 今日の一話と共有 */
+.daily { background: var(--paper); border: 2px solid var(--accent); border-radius: 14px; padding: 14px 18px; margin: 0 0 18px; }
+.daily-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.daily h2 { font-family: var(--serif); font-size: 1.3em; margin: 0; color: var(--accent); }
+.daily p { margin: 6px 0; }
+.streak { font-size: .85em; font-weight: 700; color: #fff; background: var(--accent); border-radius: 999px; padding: 0 10px; }
+.daily-done b { font-size: 1.2em; letter-spacing: .1em; }
+.share { margin: 14px auto 6px; max-width: 30em; text-align: start; }
+.share-head { font-weight: 700; margin: 0 0 6px; }
+.share textarea { font-size: .95em; }
+.linkbtn { margin-inline-start: auto; }
+.qr { display: flex; justify-content: center; margin: 10px 0; }
+.qr svg { width: 200px; height: 200px; background: #fff; padding: 8px; border-radius: 6px; }
+
+/* 先生用：問題を作る */
+.make { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.make-l { display: block; margin: 10px 0; font-weight: 700; }
+.make-l input, .make-l textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink); box-sizing: border-box; }
+.make-l textarea { line-height: 1.8; }
+#make-count.bad { color: var(--ng); }
+.make fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; padding: 6px 14px 8px; }
+.make legend { font-weight: 700; padding: 0 6px; }
+.make-help { margin-top: 12px; font-size: .9em; }
+a.link { color: var(--accent); margin: 0 6px; }

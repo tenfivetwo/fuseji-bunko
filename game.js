@@ -22,6 +22,7 @@
     STORIES.unshift({
       id: 'hyakuwa',
       title: 'ひとページ文庫',
+      daily: pg => pg.level === 3 || pg.level === 4, // 今日の一話に出す話
       intro: '1ページで終わる短い話。やさしい話から順に並んでいます。同じ難易度を3話こなすと、次の難易度が開きます。',
       introOpen: '1ページで終わる短い話。ロックを外しているので、どの難易度からでも読めます。',
       collection: true,
@@ -184,6 +185,7 @@
     const readings = b.answers.map(norm).filter(isKana);
     const hit = Yomi && readings.find(r => Yomi.canRead(n, r));
     if (hit) return { score: 1, yomi: hit };
+    if (Yomi && !readings.length && isKana(n) && b.answers.some(a => Yomi.canRead(norm(a), n))) return { score: 1, yomi: n };
     return { score: 0 };
   }
   // 鍵語の組がすべて入っていれば○、一部なら△
@@ -263,12 +265,256 @@
   // ---- 状態 ----
   let S = null; // 今開いているページ
 
+  // ---- 今日の一話 ----
+  // 全員が同じ日に同じ話を読む（日本時間の日付で決める）。結果は ◎○△× の並びで、話の中身を出さずに共有できる
+  const DAILY_KEY = 'fuseji-bunko-daily';
+  const SITE_URL = 'https://tenfivetwo.github.io/fuseji-bunko/';
+  const DAY_MS = 86400000;
+  const FIRST_DAY = Math.floor(Date.UTC(2026, 10, 16) / DAY_MS); // 第1回（日本時間 2026年11月16日）
+  const today = () => Math.floor((Date.now() + 9 * 3600000) / DAY_MS);
+  const dayLabel = d => { const t = new Date(d * DAY_MS); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}`; };
+  const dailyNoOf = d => Math.max(1, d - FIRST_DAY + 1);
+  const hashOf = s => { let h = 2166136261; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  // 毎日の並び：話ごとに題名から決まる値で並べる（だれの端末でも同じ並びになる）
+  let dailyOrder = null;
+  function dailyPick(d) {
+    if (!dailyOrder) {
+      dailyOrder = [];
+      STORIES.forEach((st, si) => {
+        if (!st.daily) return;
+        st.pages.forEach((pg, pi) => { if (st.daily(pg)) dailyOrder.push({ si, pi, h: hashOf(`${st.id}/${pg.title}`) }); });
+      });
+      dailyOrder.sort((a, b) => a.h - b.h);
+    }
+    return dailyOrder.length ? dailyOrder[(dailyNoOf(d) - 1) % dailyOrder.length] : null;
+  }
+  function loadDaily() { try { return JSON.parse(localStorage.getItem(DAILY_KEY)) || {}; } catch (e) { return {}; } }
+  // 続けた日数：今日（まだなら昨日）からさかのぼって、毎日読んでいる日数
+  function streak(rec) {
+    let d = today();
+    if (!rec[d]) d--;
+    let n = 0;
+    while (rec[d]) { n++; d--; }
+    return n;
+  }
+  const resultMarks = () => S.blanks.map((_, i) => S.great[i] ? '◎' : S.raw[i] === 1 ? '○' : S.raw[i] > 0 ? '△' : '×').join('');
+  // その日の最初の結果だけを残す（読み直しても変わらない）
+  function saveDaily() {
+    const rec = loadDaily();
+    if (rec[S.daily]) return;
+    const got = S.blanks.reduce((a, _, i) => a + scoreOf(i), 0);
+    rec[S.daily] = { no: dailyNoOf(S.daily), marks: resultMarks(), got: fmt(got), total: S.blanks.length, pick: !!S.pick, tries: S.attempt };
+    storageSet(DAILY_KEY, JSON.stringify(rec));
+  }
+  function shareText(d) {
+    const rec = loadDaily();
+    const r = rec[d];
+    if (!r) return '';
+    return [
+      `ふせじ文庫 今日の一話 #${r.no}（${dayLabel(d)}）`,
+      r.marks,
+      `${r.got} / ${r.total}点${r.pick ? '（選んで答えた）' : ''}・連続${streak(rec)}日`,
+      `${SITE_URL}#today`,
+    ].join('\n');
+  }
+  function renderShare(d) {
+    return `<div class="share">
+      <p class="share-head">今日の一話の結果（話の中身は出ません）</p>
+      <textarea class="code" id="share-text" readonly rows="4">${esc(shareText(d))}</textarea>
+      <div class="row center"><button class="primary" data-act="share-copy">結果をコピー</button>${navigator.share ? '<button data-act="share">共有する</button>' : ''}</div>
+      <p class="modal-msg" id="share-msg"></p>
+    </div>`;
+  }
+  function renderDaily() {
+    const d = today();
+    if (!dailyPick(d)) return '';
+    const rec = loadDaily();
+    const r = rec[d];
+    const n = streak(rec);
+    return `<section class="daily">
+      <div class="daily-head"><h2>今日の一話</h2><span class="muted">#${dailyNoOf(d)}（${dayLabel(d)}）</span>${n ? `<span class="streak">連続${n}日</span>` : ''}</div>
+      <p class="small">毎日1話、みんなが同じ話を読みます（日本時間の0時に変わります）。入口やロックに関係なく読めます。</p>
+      ${r
+        ? `<p class="daily-done">今日の結果：<b>${esc(r.marks)}</b>　${esc(r.got)} / ${r.total}点</p>
+           <div class="row"><button class="primary" data-act="daily-share">結果を共有する</button><button data-act="daily">もう一度読む</button></div>`
+        : '<div class="row"><button class="primary" data-act="daily">今日の一話を読む</button></div>'}
+    </section>`;
+  }
+  function openDaily() {
+    const d = today();
+    const pk = dailyPick(d);
+    if (pk) openPage(pk.si, pk.pi, { daily: d });
+  }
+
+  // ---- 直リンク ----
+  // #today … 今日の一話　#hyakuwa/35 … ひとページ文庫の第35話　#amayadori/3 … 物語の3ページ目
+  function pageHash(si, pi) {
+    const st = STORIES[si];
+    return `#${st.id}/${st.collection ? storyNo(st, pi) : pi + 1}`;
+  }
+  function setHash(h) {
+    try { history.replaceState(null, '', h || location.pathname + location.search); } catch (e) { /* 変えられなくても遊べる */ }
+  }
+  const pageUrl = h => SITE_URL + h;
+  function route() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h === 'today') { openDaily(); return true; }
+    if (h === 'make') { renderMake(); return true; }
+    if (h.startsWith('make=')) return openMadeFromHash(h.slice(5));
+    const m = h.match(/^([a-z0-9-]+)\/(\d+)$/);
+    if (!m) return false;
+    const si = STORIES.findIndex(st => st.id === m[1]);
+    if (si < 0) return false;
+    const st = STORIES[si];
+    const n = Number(m[2]) - 1;
+    const pi = st.collection ? st.order[n] : n;
+    if (pi === undefined || !st.pages[pi]) return false;
+    openPage(si, pi);
+    return true;
+  }
+  // ---- 先生用：自分の文章で問題を作る ----
+  // 文章はリンクの中（# の後ろ）に縮めて入れる。サーバーには送らない
+  const MAKE_KEY = 'fuseji-bunko-make'; // 書きかけ（この端末だけ）
+  const MAKE_MAX = 600;
+  const QR_MAX = 2900; // QR に入る長さの目安（これより長いリンクは QR にしない）
+  const b64url = bytes => { let s = ''; bytes.forEach(b => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const unb64url = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  async function pipeBytes(bytes, stream) {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  }
+  // 先頭の1文字：z は縮めたもの、p はそのまま
+  async function encodeMade(d) {
+    const bytes = new TextEncoder().encode(JSON.stringify(d));
+    if (window.CompressionStream) {
+      try { return 'z' + b64url(await pipeBytes(bytes, new CompressionStream('deflate-raw'))); } catch (e) { /* 縮められなければそのまま */ }
+    }
+    return 'p' + b64url(bytes);
+  }
+  async function decodeMade(code) {
+    const bytes = unb64url(code.slice(1));
+    const raw = code[0] === 'z' ? await pipeBytes(bytes, new DecompressionStream('deflate-raw')) : bytes;
+    return JSON.parse(new TextDecoder().decode(raw));
+  }
+  function madeStory(d, code) {
+    const title = d.t || '先生の問題';
+    const hash = '#make=' + code;
+    return { id: 'made', made: true, title, hash, url: SITE_URL + hash, pages: [{ level: d.m === 'input' ? 3 : 2, title, text: d.x }] };
+  }
+  function openMadeFromHash(code) {
+    decodeMade(code)
+      .then(d => {
+        if (!d || typeof d.x !== 'string') throw new Error('bad');
+        openPage(-1, 0, { story: madeStory(d, code) });
+      })
+      .catch(() => {
+        renderHome();
+        openModal('<h3>問題を開けませんでした</h3><p>リンクが途中で切れているかもしれません。最後までコピーしたリンクを、もう一度もらってください。</p><div class="row"><button data-act="modal-close">閉じる</button></div>');
+      });
+    return true;
+  }
+  function loadDraft() { try { return JSON.parse(storageGet(MAKE_KEY)) || {}; } catch (e) { return {}; } }
+  function renderMake() {
+    closeEditor(false);
+    S = null;
+    closeSheet();
+    closeReader();
+    setHash('#make');
+    const d = loadDraft();
+    app.innerHTML = `
+      <nav class="bar"><button class="link" data-act="home">← 目次</button><span class="bar-title">先生用：問題を作る</span><span class="bar-page"></span>${dirSwitch()}</nav>
+      <section class="make">
+        <p>自分の文章（学級通信、子どもの作文、教材の要約など）を貼ると、伏字の問題になります。作った問題は、リンクと QR で配れます。<br>
+        <span class="muted small">文章はリンクの中に入るだけで、どこにも送られません。人の書いた文章を配るときは、使ってよい範囲か確かめてください。</span></p>
+        <label class="make-l">題名<input id="make-title" value="${esc(d.t || '')}" maxlength="40" placeholder="例：秋の遠足"></label>
+        <label class="make-l">文章（${MAKE_MAX}字まで）。<b>[ ]</b> で囲んだところが伏字になります
+          <textarea id="make-text" rows="9" placeholder="文章を貼ってから「自動で伏字を入れる」を押すか、伏字にしたい言葉を [ ] で囲んでください。">${esc(d.x || '')}</textarea></label>
+        <p class="muted small" id="make-count"></p>
+        <div class="row"><button data-act="make-auto">自動で伏字を入れる</button><button data-act="make-clear">伏字をすべて外す</button></div>
+        <fieldset><legend>答え方</legend>
+          <label class="opt-line"><input type="radio" name="make-mode" value="choice" ${d.m !== 'input' ? 'checked' : ''}> 4つから選ぶ（低学年・はじめての人に）</label>
+          <label class="opt-line"><input type="radio" name="make-mode" value="input" ${d.m === 'input' ? 'checked' : ''}> 自分で書く（□で文字数がわかる。読みが同じなら○）</label>
+        </fieldset>
+        <div class="row"><button class="primary" data-act="make-try">ためしに解く</button><button class="primary" data-act="make-link">配るリンクと QR を作る</button></div>
+        <p class="modal-msg" id="make-msg"></p>
+        <details class="make-help"><summary>うまく作るこつ</summary><ul>
+          <li>伏字は3〜6か所くらい。前後を読めば決まる言葉を選ぶと、良い問題になります。</li>
+          <li>同じ言葉がほかのところにも出てくると、手がかりになります（自動のときは、2回目に出たほうを伏字にします）。</li>
+          <li>「書く」にするとき、別の書き方も正解にしたい言葉は <code>[引っ越し/ひっこし]</code> のように / で並べます。</li>
+          <li>QR は、短い文章ほど読み取りやすくなります（300字くらいまでがおすすめ）。</li>
+        </ul></details>
+      </section>`;
+    applyDir();
+    updateMakeCount();
+    window.scrollTo(0, 0);
+  }
+  function makeDraft() {
+    const val = id => (document.getElementById(id) || {}).value || '';
+    const d = { t: val('make-title').trim(), x: val('make-text'), m: (document.querySelector('input[name="make-mode"]:checked') || {}).value || 'choice' };
+    storageSet(MAKE_KEY, JSON.stringify(d));
+    return d;
+  }
+  const plainOf = x => x.replace(/\[([^\[\]]*)\]/g, (_, w) => w.split(/[\/|^]/)[0]);
+  function updateMakeCount() {
+    const box = document.getElementById('make-text');
+    const el = document.getElementById('make-count');
+    if (!box || !el) return;
+    const len = [...plainOf(box.value)].length;
+    el.textContent = `${len} 字・伏字 ${(box.value.match(/\[[^\[\]]+\]/g) || []).length} か所`;
+    el.classList.toggle('bad', len > MAKE_MAX);
+  }
+  function draftError(d) {
+    if (!d.x.trim()) return '文章を入れてください。';
+    if ([...plainOf(d.x)].length > MAKE_MAX) return `文章が長すぎます（${MAKE_MAX}字まで）。`;
+    if (/\[\[|\]\]/.test(d.x)) return '[[ ]] は使えません。伏字は [ ] で囲んでください。';
+    if (!/\[[^\[\]]+\]/.test(d.x)) return '伏字がありません。「自動で伏字を入れる」を押すか、言葉を [ ] で囲んでください。';
+    return '';
+  }
+  async function makeAction(kind) {
+    const d = makeDraft();
+    const err = draftError(d);
+    if (err) { setMsg('make-msg', err, true); return; }
+    const code = await encodeMade(d);
+    const story = madeStory(d, code);
+    if (kind === 'try') { openPage(-1, 0, { story }); return; }
+    openLinkModal(story.url, '配るリンクと QR');
+    if (story.url.length > QR_MAX) setMsg('link-msg', 'リンクが長すぎて QR にできません。文章を短くしてください（リンクはそのまま使えます）。', true);
+  }
+
+  // 先生向け：このページのリンクと QR を出す
+  function openLinkModal(url, title) {
+    openModal(`
+      <h3>${esc(title)}</h3>
+      <p class="small">このリンクを開くと、このページから読めます。授業で配るときは QR を映すか印刷してください。</p>
+      <textarea class="code" id="link-text" readonly rows="2">${esc(url)}</textarea>
+      <div class="qr">${window.QR ? window.QR.svg(url) : ''}</div>
+      <div class="row"><button class="primary" data-act="link-copy">リンクをコピー</button><button data-act="modal-close">閉じる</button></div>
+      <p class="modal-msg" id="link-msg"></p>`);
+  }
+  // 文字をコピーする（新しいやり方 → 古いやり方 → 選んだ状態にして手でコピーしてもらう）
+  async function copyFrom(boxId, msgId, okText) {
+    const box = document.getElementById(boxId);
+    if (!box) return false;
+    try {
+      await navigator.clipboard.writeText(box.value);
+      setMsg(msgId, okText);
+      return true;
+    } catch (e) {
+      box.focus();
+      box.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      setMsg(msgId, ok ? okText : 'うまくコピーできませんでした。文字を選んだので、長押し（または Ctrl+C）でコピーしてください。', !ok);
+      return ok;
+    }
+  }
+
   // ---- 目次 ----
   function renderHome() {
     closeEditor(false);
     // 短編集の話から戻ったときは、その話が見える位置まで目次を送る
     const back = S && S.story.collection ? { si: S.si, pi: S.pi } : null;
     S = null;
+    setHash('');
     closeSheet();
     closeReader();
     app.innerHTML = `
@@ -277,6 +523,7 @@
         <p class="tagline">物語で当てる、言葉の推理パズル</p>
         <p>小説の一部が伏字になっています。前後の流れを読んで、入る言葉を当ててください。<br>ページが進むほど伏字が増え、選ぶ → 書く → 文をまるごと書く、と難しくなっていきます。</p>
       </header>
+      ${renderDaily()}
       ${renderEntry()}
       ${STORIES.map((st, si) => {
         if (st.collection) return renderCollection(st, si);
@@ -309,6 +556,11 @@
         <dl>${Object.entries(LEVELS).map(([k, l]) => `<dt><span class="lv-badge lv${k}">Lv.${k}</span> ${esc(l.name)}</dt><dd>${esc(l.desc)}</dd>`).join('')}</dl>
         <p class="muted">Lv.3 からはヒント（最初の文字）を見られます。使った伏字は半分の点になります。<br>Lv.4 からは答え合わせが3回までできます。1・2回目は合っている伏字だけが開き、ちがうところは ×（おしいときは △）の印だけが付きます。3回目で答えがすべて出ます。2回目で合うと半分、3回目で合うと4分の1の点です。<br>書く問題には、ふつうの正解のほかに「良い表現」が用意されていることがあります。あまり出てこない味わいのある言葉で答えると、1点ではなく1.5点になります。<br>文を書く問題は、大事な言葉が入っているかで判定します。判定がきびしすぎると思ったら「この答えでも合っている」で○にできます。</p>
       </details>
+      <p class="foot">
+        <button class="link" data-act="make">先生用：自分の文章で問題を作る</button>
+        <a class="link" href="teachers.html">親・先生の方へ</a>
+        <a class="link" href="en.html">English</a>
+      </p>
       <p class="foot">
         <button class="link" data-act="export">記録を書き出す</button>
         <button class="link" data-act="import">記録を読み込む</button>
@@ -367,7 +619,7 @@
 
   // 書かずに選ぶとき（Lv.3〜4）の、まちがいの候補。ほかの話の答えから、文字数の近いものを選ぶ
   let dummyPool = null;
-  function autoDummies(b) {
+  function autoDummies(b, siblings = []) {
     if (!dummyPool) {
       dummyPool = [];
       STORIES.forEach(st => st.pages.forEach(pg => {
@@ -380,7 +632,9 @@
     const len = [...b.answers[0]].length;
     const kanji = /[㐀-鿿々]/.test(b.answers[0]);
     const fit = dummyPool.filter(w => !ans.includes(norm(w)) && Math.abs([...w].length - len) <= 1 && /[㐀-鿿々]/.test(w) === kanji);
-    return shuffle(fit.length >= 3 ? fit : dummyPool.filter(w => !ans.includes(norm(w)))).slice(0, 3);
+    const fromPage = shuffle(siblings.filter(x => x !== b && x.kind === 'word').map(x => x.answers[0]).filter(w => !ans.includes(norm(w)))).slice(0, 2);
+    const rest = shuffle(fit.length >= 3 ? fit : dummyPool.filter(w => !ans.includes(norm(w))));
+    return [...new Set([...fromPage, ...rest])].slice(0, 3);
   }
 
   // 短編集の目次：難易度ごとにまとめる
@@ -430,10 +684,11 @@
   }
 
   // ---- ページ ----
-  function openPage(si, pi) {
-    const story = STORIES[si];
+  // opt.daily: 今日の一話として開く（その日の番号）　opt.story: 目次にない話（先生が作った問題）
+  function openPage(si, pi, opt = {}) {
+    const story = opt.story || STORIES[si];
     const page = story.pages[pi];
-    if (story.collection) storageSet(LASTLV_KEY, String(page.level));
+    if (story.collection && opt.daily === undefined) storageSet(LASTLV_KEY, String(page.level));
     const { blanks, paras } = parsePage(page.text);
     // 設定で「Lv.3〜4 は書かずに選ぶ」にしているときは、言葉の伏字を選ぶ問題にする
     const pick = prefs.pick && (page.level === 3 || page.level === 4);
@@ -444,17 +699,19 @@
     paras.forEach((p, k) => p.parts.forEach(part => { if (part.t === 'blank') paraOf[part.i] = k; }));
     S = {
       si, pi, story, page, blanks, paras, paraOf, dialog: touchUI(),
+      daily: opt.daily === undefined ? null : opt.daily,
       lv: pick ? { ...baseLv, mode: 'choice', desc: '候補から選びます（設定で「書かずに選ぶ」にしています）' } : baseLv,
       pick,
       values: blanks.map(() => ''),
       hinted: blanks.map(() => false),
-      choices: blanks.map(b => b.kind === 'word' ? shuffle([b.answers[0], ...(b.dummies.length ? b.dummies : pick ? autoDummies(b) : [])]) : null),
+      choices: blanks.map(b => b.kind === 'word' ? shuffle([b.answers[0], ...(b.dummies.length ? b.dummies : pick || (story.made && baseLv.mode === 'choice') ? autoDummies(b, blanks) : [])]) : null),
       checked: false, raw: blanks.map(() => 0), yomi: blanks.map(() => ''), self: [], warned: false,
       // Lv.4 からは答え合わせを3回まで。1・2回目は合っている伏字だけを開き（locked）、ほかは ×／△ の印だけ（missed）
       attempt: 0, locked: blanks.map(() => false), missed: blanks.map(() => 0),
       gotAt: blanks.map(() => 1), // 何回目の答え合わせで決まったか（点の割合に使う）
       great: blanks.map(() => false), // 良い表現で答えたか
     };
+    setHash(S.daily !== null ? '#today' : story.made ? story.hash : pageHash(si, pi));
     renderPage();
     window.scrollTo(0, 0);
   }
@@ -470,12 +727,13 @@
       <nav class="bar">
         <button class="link" data-act="home">← 目次</button>
         <span class="bar-title">${esc(story.title)}</span>
-        <span class="bar-page">${story.collection ? `第${storyNo(story, pi)}話` : `${pi + 1} / ${story.pages.length}`}</span>
+        <span class="bar-page">${S.daily !== null ? `今日の一話 #${dailyNoOf(S.daily)}` : story.made ? '先生の問題' : story.collection ? `第${storyNo(story, pi)}話` : `${pi + 1} / ${story.pages.length}`}</span>
         ${dirSwitch()}
       </nav>
       ${levelUp ? `<div class="levelup">難易度アップ！　<b>Lv.${page.level} ${esc(lv.name)}</b><br>${esc(lv.desc)}</div>` : ''}
       <div class="lv"><span class="lv-badge lv${page.level}">Lv.${page.level}</span> <b>${esc(lv.name)}</b><span class="muted">${esc(lv.desc)}</span>
-        ${pi > 0 && !story.collection ? '<button class="reread" data-act="reader-open">前のページを読み返す</button>' : ''}</div>
+        ${pi > 0 && !story.collection && !story.made ? '<button class="reread" data-act="reader-open">前のページを読み返す</button>' : ''}
+        <button class="link small linkbtn" data-act="page-link">リンク・QR</button></div>
       <article class="paper">
         <h2>${esc(page.title)}</h2>
         ${S.paras.map(p => `<p class="${p.letter ? 'letter' : ''}">${p.parts.map(renderPart).join('')}</p>`).join('')}
@@ -613,6 +871,7 @@
       <div class="score-num">${fmt(got)} / ${S.blanks.length} 点</div>
       <p class="${greatN ? 'great-msg' : ''}">${msg}</p>
       ${renderMoreGoods()}
+      ${S.daily !== null ? renderShare(S.daily) : ''}
       <div class="row center">
         <button data-act="retry">もう一度</button>
         <button class="primary" data-act="next">${nextLabel(last)}</button>
@@ -630,6 +889,7 @@
     return rows ? `<details class="more-goods"><summary>こんな表現だと点が上がります</summary><ul>${rows}</ul></details>` : '';
   }
   function nextLabel(last) {
+    if (S.daily !== null || S.story.made) return '目次へ';
     if (S.story.collection) {
       if (nextOpen(S.story, S.pi) < 0) return '目次へ';
       return dir === 'v' ? '← 次の話へ' : '次の話へ →';
@@ -690,11 +950,13 @@
     S.self = S.blanks.map(() => false);
     S.checked = true;
     record();
+    if (S.daily !== null) saveDaily();
     renderPage();
     document.querySelector('.paper').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function record() {
+    if (S.story.made) return; // 先生が作った問題は記録しない
     const p = getProg(S.story.id);
     const r = pageRatio();
     p.best[S.pi] = Math.max(p.best[S.pi] || 0, r);
@@ -936,9 +1198,10 @@
       case 'check': check(); break;
       case 'reveal': check(true); break;
       case 'self': S.self[i] = true; record(); renderPage(true); break;
-      case 'retry': openPage(S.si, S.pi); break;
+      case 'retry': openPage(S.si, S.pi, { daily: S.daily === null ? undefined : S.daily, story: S.story.made ? S.story : undefined }); break;
       case 'next':
-        if (S.story.collection) {
+        if (S.daily !== null || S.story.made) renderHome();
+        else if (S.story.collection) {
           const k = nextOpen(S.story, S.pi);
           if (k >= 0) openPage(S.si, k); else renderHome();
         } else if (S.pi < S.story.pages.length - 1) openPage(S.si, S.pi + 1);
@@ -967,11 +1230,44 @@
       case 'entry': chooseEntry(el.dataset.v); break;
       case 'entry-change': prefs.entry = ''; savePrefs(); renderHome(); break;
       case 'settings': openSettings(); break;
+      case 'daily': openDaily(); break;
+      case 'daily-share': openModal(`<h3>今日の一話の結果</h3>${renderShare(today())}<div class="row"><button data-act="modal-close">閉じる</button></div>`); break;
+      case 'share-copy': copyFrom('share-text', 'share-msg', 'コピーしました。SNS などに貼って共有してください。'); break;
+      case 'share': {
+        const box = document.getElementById('share-text');
+        if (box && navigator.share) navigator.share({ text: box.value }).catch(() => { /* 取りやめたときは何もしない */ });
+        break;
+      }
+      case 'page-link':
+        openLinkModal(S.story.made ? S.story.url : pageUrl(S.daily !== null ? pageHash(S.si, S.pi) : pageHash(S.si, S.pi)), `「${S.page.title}」のリンク`);
+        break;
+      case 'link-copy': copyFrom('link-text', 'link-msg', 'コピーしました。'); break;
+      case 'make': renderMake(); break;
+      case 'make-auto': {
+        const box = document.getElementById('make-text');
+        if (!box) break;
+        box.value = window.AutoBlank.apply(plainOf(box.value));
+        makeDraft();
+        updateMakeCount();
+        setMsg('make-msg', '伏字を入れました。[ ] を足したり外したりして直せます。');
+        break;
+      }
+      case 'make-clear': {
+        const box = document.getElementById('make-text');
+        if (!box) break;
+        box.value = plainOf(box.value);
+        makeDraft();
+        updateMakeCount();
+        break;
+      }
+      case 'make-try': makeAction('try'); break;
+      case 'make-link': makeAction('link'); break;
     }
   });
 
   // 設定の窓：変えたらすぐ保存して反映する
   document.addEventListener('change', e => {
+    if (e.target.name === 'make-mode') { makeDraft(); return; }
     const k = e.target.dataset && e.target.dataset.pref;
     if (!k) return;
     prefs[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -1103,6 +1399,7 @@
   }
 
   document.addEventListener('input', e => {
+    if (e.target.id === 'make-text' || e.target.id === 'make-title') { makeDraft(); updateMakeCount(); return; }
     if (!S || S.checked) return;
     if (e.target.id === 'ed-input') { editorInput(e.target.value); return; }
     const i = e.target.dataset && e.target.dataset.i;
@@ -1133,5 +1430,6 @@
   document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('paper')) updateScrollHint(); }, true);
   window.addEventListener('resize', updateScrollHint);
 
-  renderHome();
+  window.addEventListener('hashchange', () => { if (!route()) renderHome(); });
+  if (!route()) renderHome();
 })();
