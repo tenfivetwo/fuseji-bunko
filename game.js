@@ -30,6 +30,23 @@
       order: pages.map((_, i) => i).sort((a, b) => pages[a].level - pages[b].level || a - b),
     });
   }
+  // 青空文庫の名作の一節（meisaku/data.js。tools/build-meisaku.js で作る）。記録の番号がずれないよう、作品は後ろに足す
+  const MEISAKU = window.MEISAKU;
+  if (MEISAKU && MEISAKU.pages.length) {
+    const pages = MEISAKU.pages.map(pg => {
+      const w = MEISAKU.works[pg.work];
+      return { ...pg, credit: `${w.author}『${w.title}』（青空文庫。底本：${w.source}。入力：${w.input}、校正：${w.proof}）` };
+    });
+    STORIES.splice(SHORTS.length ? 1 : 0, 0, {
+      id: 'meisaku',
+      title: '名作の一節',
+      intro: '青空文庫の名作（著作権の切れた作品）から取った一節です。4つの中から選びます。伏字の場所は道具が自動で選んでいるので、ときどき不自然なところがあります。',
+      collection: true,
+      pages,
+      order: pages.map((_, i) => i),
+      daily: () => true,
+    });
+  }
   // 短編集で目次に出す番号（第何話か）
   const storyNo = (st, pi) => st.order.indexOf(pi) + 1;
   const UNLOCK_COUNT = 3;
@@ -688,7 +705,7 @@
   function openPage(si, pi, opt = {}) {
     const story = opt.story || STORIES[si];
     const page = story.pages[pi];
-    if (story.collection && opt.daily === undefined) storageSet(LASTLV_KEY, String(page.level));
+    if (story.id === 'hyakuwa' && opt.daily === undefined) storageSet(LASTLV_KEY, String(page.level));
     const { blanks, paras } = parsePage(page.text);
     // 設定で「Lv.3〜4 は書かずに選ぶ」にしているときは、言葉の伏字を選ぶ問題にする
     const pick = prefs.pick && (page.level === 3 || page.level === 4);
@@ -738,6 +755,7 @@
         <h2>${esc(page.title)}</h2>
         ${S.paras.map(p => `<p class="${p.letter ? 'letter' : ''}">${p.parts.map(renderPart).join('')}</p>`).join('')}
       </article>
+      ${page.credit ? `<p class="credit-line">出典：${esc(page.credit)}</p>` : ''}
       ${scrollHint}
       ${renderHints()}
       ${renderFooter()}`;

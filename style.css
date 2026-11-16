@@ -362,3 +362,4 @@ body[data-font="xl"] .paper { font-size: 1.5em; }
 .make legend { font-weight: 700; padding: 0 6px; }
 .make-help { margin-top: 12px; font-size: .9em; }
 a.link { color: var(--accent); margin: 0 6px; }
+.credit-line { font-size: .75em; color: var(--muted); margin: 6px 4px 0; }

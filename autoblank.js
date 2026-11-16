@@ -5,13 +5,20 @@
 // - 漢字2〜4字のつながり、またはカタカナ3〜8字の言葉
 // - 数だけの言葉（三十・何百など）や、どこにでも出る言葉は選ばない
 // - 前に同じ言葉が出ている2回目以降を選ぶ（前の文が手がかりになる）
-// - 後ろに「が・を・に・は」などが続く言葉（名詞らしいもの）を選ぶ
+// - 前が句読点や「の・が・を」など、後ろが「が・を・に・は」などで区切れている言葉（名詞らしいもの）だけを選ぶ
 // - 伏字どうしは、間を空ける
 (function (root) {
   'use strict';
   const STOP = new Set(['自分', '一人', '二人', '一緒', '一度', '時間', '今度', '何度', '場合', '様子', '今日', '毎日', '最初', '最後', '全部', '本当', '大分', '大抵', '一体', '一番', '只今', '御座', '仕舞']);
   const NUMERIC = /^[一二三四五六七八九十百千万億〇零半何幾数]+$/;
-  const PARTICLE = /^[がをにはへとでのもやかよねな、。，．」』）\s]/;
+  // 言葉の前後の区切り。漢字のつながりが2つの言葉にまたがる（「その時母さん」の「時母」など）のを避ける
+  const AFTER = /^[がをにはへとでのもやかよね、。，．」』）！？\s]/;
+  const BEFORE = /[がをにはへとでのもやかなね、。，．「『（！？\s　]$/;
+  const bounded = (text, at, w) => {
+    const before = text.slice(Math.max(0, at - 1), at);
+    const after = text.slice(at + w.length, at + w.length + 1);
+    return (!before || BEFORE.test(before)) && (!after || AFTER.test(after));
+  };
 
   // 返すのは [{ w: 言葉, at: 位置 }]（位置の順）
   function pick(text, opt = {}) {
@@ -31,8 +38,8 @@
       seen[w] = (seen[w] || 0) + 1;
       if (NUMERIC.test(w) || STOP.has(w) || w.startsWith('ー')) continue;
       if (x.index < 8) continue; // 書き出しのすぐ後ろは手がかりが少ない
-      const after = text.slice(x.index + w.length, x.index + w.length + 1);
-      const score = (seen[w] > 1 ? 3 : 0) + (PARTICLE.test(after) || !after ? 2 : 0) + ([...w].length <= 3 ? 1 : 0);
+      if (!bounded(text, x.index, w)) continue;
+      const score = (seen[w] > 1 ? 3 : 0) + ([...w].length <= 3 ? 1 : 0);
       cands.push({ w, at: x.index, score, r: rand() });
     }
     cands.sort((a, b) => b.score - a.score || a.r - b.r);
@@ -57,6 +64,18 @@
     return out + text.slice(last);
   }
 
-  root.AutoBlank = { pick, apply };
+  // 文章の中の、前後がきちんと区切れている言葉（まちがいの候補を集めるのに使う）
+  function words(text) {
+    const out = {};
+    for (const x of text.matchAll(/[㐀-鿿々〆ヶ]+|[ァ-ヶー]+/g)) {
+      const w = x[0];
+      const n = [...w].length;
+      const ok = /^[ァ-ヶー]+$/.test(w) ? n >= 3 && n <= 8 : n >= 2 && n <= 4;
+      if (ok && !NUMERIC.test(w) && !STOP.has(w) && bounded(text, x.index, w)) out[w] = (out[w] || 0) + 1;
+    }
+    return out;
+  }
+
+  root.AutoBlank = { pick, apply, words };
   if (typeof module === 'object' && module.exports) module.exports = root.AutoBlank;
 })(typeof window !== 'undefined' ? window : globalThis);
