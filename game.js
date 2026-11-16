@@ -2,12 +2,12 @@
 (() => {
   // 難易度ごとの遊び方
   const LEVELS = {
-    1: { name: 'やさしい', mode: 'choice', desc: '3つの中から選びます' },
-    2: { name: 'ふつう', mode: 'choice', desc: '4つの中から選びます。まぎらわしい答えもあります' },
-    3: { name: 'ややむずかしい', mode: 'input', lengthHint: true, desc: '自分で書きます。□の数が文字数のヒントです' },
-    4: { name: 'むずかしい', mode: 'input', desc: '自分で書きます。文字数のヒントはなく、伏字が増えます' },
-    5: { name: 'とてもむずかしい', mode: 'input', desc: '言葉のかたまり（句）を書きます' },
-    6: { name: '達人', mode: 'input', desc: '文をまるごと書きます。前後の流れに合っていれば正解です' },
+    1: { name: 'やさしい', mode: 'choice', desc: '3つの中から選びます', en: 'Easy', enDesc: 'Pick from 3 choices' },
+    2: { name: 'ふつう', mode: 'choice', desc: '4つの中から選びます。まぎらわしい答えもあります', en: 'Normal', enDesc: 'Pick from 4 choices, some of them tricky' },
+    3: { name: 'ややむずかしい', mode: 'input', lengthHint: true, desc: '自分で書きます。□の数が文字数のヒントです', en: 'Hard', enDesc: 'Type the word. The number of □ shows its length' },
+    4: { name: 'むずかしい', mode: 'input', desc: '自分で書きます。文字数のヒントはなく、伏字が増えます', en: 'Harder', enDesc: 'Type the word, no length hint, more blanks' },
+    5: { name: 'とてもむずかしい', mode: 'input', desc: '言葉のかたまり（句）を書きます', en: 'Very hard', enDesc: 'Write a phrase' },
+    6: { name: '達人', mode: 'input', desc: '文をまるごと書きます。前後の流れに合っていれば正解です', en: 'Master', enDesc: 'Write a whole sentence that fits the story' },
   };
   const STORE_KEY = 'fuseji-bunko-v1';
   const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
@@ -65,15 +65,69 @@
   // entry: 入口（はじめて・子ども／大人の腕だめし／書く練習）
   // unlockAll: 難易度のロックを外す　pick: Lv.3〜4 を書かずに候補から選ぶ　font: 本文の文字の大きさ
   const PREFS_KEY = 'fuseji-bunko-prefs';
-  const prefs = Object.assign({ entry: '', unlockAll: false, pick: false, font: 'm' },
+  // furi: ふりがな（none なし／low Lv.1〜2 だけ／all すべて）　lang: 画面の言葉（ja／en）
+  const prefs = Object.assign({ entry: '', unlockAll: false, pick: false, font: 'm', furi: 'none', lang: 'ja' },
     (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
   const savePrefs = () => storageSet(PREFS_KEY, JSON.stringify(prefs));
+  // ?lang=en で開いたとき（英語の入口ページから）：画面を英語に、横書き、ふりがなをすべてに
+  {
+    const q = new URLSearchParams(location.search).get('lang');
+    if ((q === 'en' || q === 'ja') && q !== prefs.lang) {
+      prefs.lang = q;
+      if (q === 'en') { prefs.furi = 'all'; dir = 'h'; try { localStorage.setItem('fuseji-bunko-dir', 'h'); } catch (e) { /* 保存できなくても遊べる */ } }
+      savePrefs();
+    }
+  }
+  const en = () => prefs.lang === 'en';
+  const tr = (ja, eng) => en() ? eng : ja;
+  const lvName = l => en() ? l.en : l.name;
+  const lvDesc = l => en() ? l.enDesc : l.desc;
   const ENTRIES = {
-    kids: { name: 'はじめて・子ども', desc: 'Lv.1 の選ぶ問題から。同じ難易度を3話こなすと、次の難易度が開きます', lv: 1, unlock: false },
-    adult: { name: '大人の腕だめし', desc: 'Lv.3 の書く問題から。どの難易度もすぐに遊べます', lv: 3, unlock: true },
-    write: { name: '書く練習', desc: 'Lv.5〜6 の句や文を書く問題から。良い表現で書くと点が上がります', lv: 5, unlock: true },
+    kids: { name: 'はじめて・子ども', desc: 'Lv.1 の選ぶ問題から。同じ難易度を3話こなすと、次の難易度が開きます', lv: 1, unlock: false,
+      en: 'Beginner', enDesc: 'Start at Lv.1 (multiple choice). Finish 3 stories to open the next level' },
+    adult: { name: '大人の腕だめし', desc: 'Lv.3 の書く問題から。どの難易度もすぐに遊べます', lv: 3, unlock: true,
+      en: 'Test yourself', enDesc: 'Start at Lv.3 (type the word). Every level is open' },
+    write: { name: '書く練習', desc: 'Lv.5〜6 の句や文を書く問題から。良い表現で書くと点が上がります', lv: 5, unlock: true,
+      en: 'Writing practice', enDesc: 'Lv.5–6: write phrases and sentences. Better wording earns more points' },
   };
-  const FONTS = { m: '標準', l: '大きい', xl: 'とても大きい' };
+  const FONTS = { m: ['標準', 'Normal'], l: ['大きい', 'Large'], xl: ['とても大きい', 'Extra large'] };
+  const FURI = { none: ['なし', 'Off'], low: ['Lv.1〜2 だけ', 'Lv.1–2 only'], all: ['すべて', 'Everywhere'] };
+
+  // ---- ふりがな・漢字の目安 ----
+  // ふりがなは furigana.js（大きいので、使うときだけ読み込む）。｛漢字｜よみ｝の形
+  let furiLoading = false;
+  const furiOn = page => prefs.furi === 'all' || (prefs.furi === 'low' && page.level <= 2);
+  function ensureFurigana() {
+    if (window.FURIGANA || furiLoading) return;
+    furiLoading = true;
+    const sc = document.createElement('script');
+    sc.src = 'furigana.js';
+    sc.onload = () => { if (S && furiOn(S.page)) renderPage(true); };
+    document.head.appendChild(sc);
+  }
+  const rubyHtml = s => esc(s).replace(/｛([^｜｝]+)｜([^｝]+)｝/g, '<ruby>$1<rt>$2</rt></ruby>');
+  // 漢字の目安：そのページの漢字のうち、いちばん後で習う学年と、いちばん難しい旧 JLPT の級
+  function kanjiLevel(page) {
+    const T = window.KANJI_LEVEL || {};
+    let grade = 0, jlpt = 5, outside = false, any = false;
+    // 見える本文と、いちばんの正解だけで数える（まちがいの候補・別解・良い表現は数えない）
+    const shown = page.text
+      .replace(/\[\[([\s\S]+?)\]\]/g, (_, x) => x.split('|')[0])
+      .replace(/\[([^\[\]]+)\]/g, (_, x) => x.split(/[/|^]/)[0]);
+    for (const ch of shown) {
+      if (!/[㐀-鿿々]/.test(ch) || ch === '々') continue;
+      any = true;
+      const v = T[ch];
+      if (!v) { outside = true; jlpt = 0; continue; }
+      const [g, j] = v.split(':');
+      if (g && Number(g) <= 8) grade = Math.max(grade, Number(g)); else outside = true; // 9・10 は人名用（常用外）
+      jlpt = Math.min(jlpt, j ? Number(j) : 1); // 旧 JLPT に無い常用漢字は1級あつかい
+    }
+    if (!any) return '';
+    const g = outside ? tr('常用外の漢字あり', 'some rare kanji') : grade === 8 ? tr('中学までの漢字', 'kanji up to junior high') : tr(`小${grade}までの漢字`, `kanji up to grade ${grade}`);
+    const n = jlpt === 0 ? 'N1+' : { 4: 'N5', 3: 'N4', 2: 'N3–N2', 1: 'N1' }[jlpt] || 'N5';
+    return `${g}・JLPT ${n}${tr('程度', '')}`;
+  }
   const stars = r => r > 1 ? '★★★✦' : r >= 0.9 ? '★★★' : r >= 0.6 ? '★★☆' : r > 0 ? '★☆☆' : '☆☆☆';
 
   // ---- 記録（ブラウザ内だけ） ----
@@ -328,17 +382,17 @@
     const r = rec[d];
     if (!r) return '';
     return [
-      `ふせじ文庫 今日の一話 #${r.no}（${dayLabel(d)}）`,
+      tr(`ふせじ文庫 今日の一話 #${r.no}（${dayLabel(d)}）`, `Fuseji Bunko — today's story #${r.no} (${dayLabel(d)})`),
       r.marks,
-      `${r.got} / ${r.total}点${r.pick ? '（選んで答えた）' : ''}・連続${streak(rec)}日`,
+      tr(`${r.got} / ${r.total}点${r.pick ? '（選んで答えた）' : ''}・連続${streak(rec)}日`, `${r.got} / ${r.total}${r.pick ? ' (multiple choice)' : ''} · ${streak(rec)}-day streak`),
       `${SITE_URL}#today`,
     ].join('\n');
   }
   function renderShare(d) {
     return `<div class="share">
-      <p class="share-head">今日の一話の結果（話の中身は出ません）</p>
+      <p class="share-head">${tr('今日の一話の結果（話の中身は出ません）', "Today's result (no spoilers)")}</p>
       <textarea class="code" id="share-text" readonly rows="4">${esc(shareText(d))}</textarea>
-      <div class="row center"><button class="primary" data-act="share-copy">結果をコピー</button>${navigator.share ? '<button data-act="share">共有する</button>' : ''}</div>
+      <div class="row center"><button class="primary" data-act="share-copy">${tr('結果をコピー', 'Copy')}</button>${navigator.share ? `<button data-act="share">${tr('共有する', 'Share')}</button>` : ''}</div>
       <p class="modal-msg" id="share-msg"></p>
     </div>`;
   }
@@ -349,12 +403,12 @@
     const r = rec[d];
     const n = streak(rec);
     return `<section class="daily">
-      <div class="daily-head"><h2>今日の一話</h2><span class="muted">#${dailyNoOf(d)}（${dayLabel(d)}）</span>${n ? `<span class="streak">連続${n}日</span>` : ''}</div>
-      <p class="small">毎日1話、みんなが同じ話を読みます（日本時間の0時に変わります）。入口やロックに関係なく読めます。</p>
+      <div class="daily-head"><h2>${tr('今日の一話', "Today's story")}</h2><span class="muted">#${dailyNoOf(d)}（${dayLabel(d)}）</span>${n ? `<span class="streak">${tr(`連続${n}日`, `${n}-day streak`)}</span>` : ''}</div>
+      <p class="small">${tr('毎日1話、みんなが同じ話を読みます（日本時間の0時に変わります）。入口やロックに関係なく読めます。', 'One story a day, the same for everyone (changes at midnight Japan time).')}</p>
       ${r
-        ? `<p class="daily-done">今日の結果：<b>${esc(r.marks)}</b>　${esc(r.got)} / ${r.total}点</p>
-           <div class="row"><button class="primary" data-act="daily-share">結果を共有する</button><button data-act="daily">もう一度読む</button></div>`
-        : '<div class="row"><button class="primary" data-act="daily">今日の一話を読む</button></div>'}
+        ? `<p class="daily-done">${tr('今日の結果：', "Today's result: ")}<b>${esc(r.marks)}</b>　${esc(r.got)} / ${r.total}${tr('点', '')}</p>
+           <div class="row"><button class="primary" data-act="daily-share">${tr('結果を共有する', 'Share result')}</button><button data-act="daily">${tr('もう一度読む', 'Read again')}</button></div>`
+        : `<div class="row"><button class="primary" data-act="daily">${tr('今日の一話を読む', "Read today's story")}</button></div>`}
     </section>`;
   }
   function openDaily() {
@@ -537,8 +591,9 @@
     app.innerHTML = `
       <header class="hero">
         <div class="hero-top"><h1><img class="logo" src="icon.svg" alt="">ふせじ文庫</h1>${dirSwitch()}</div>
-        <p class="tagline">物語で当てる、言葉の推理パズル</p>
-        <p>小説の一部が伏字になっています。前後の流れを読んで、入る言葉を当ててください。<br>ページが進むほど伏字が増え、選ぶ → 書く → 文をまるごと書く、と難しくなっていきます。</p>
+        <p class="tagline">${tr('物語で当てる、言葉の推理パズル', 'A Japanese reading puzzle: guess the hidden words from the story')}</p>
+        <p>${tr('小説の一部が伏字になっています。前後の流れを読んで、入る言葉を当ててください。<br>ページが進むほど伏字が増え、選ぶ → 書く → 文をまるごと書く、と難しくなっていきます。',
+          'Some words in each short story are hidden. Read the context and fill in the blanks.<br>It gets harder step by step: pick a word → type a word → write a whole sentence. Stories are in Japanese.')}</p>
       </header>
       ${renderDaily()}
       ${renderEntry()}
@@ -594,14 +649,14 @@
   // 入口：最初に「どこから始めるか」を選んでもらう。選んだあとは小さな行にする
   function renderEntry() {
     if (prefs.entry && ENTRIES[prefs.entry]) {
-      return `<p class="entry-now">入口：<b>${esc(ENTRIES[prefs.entry].name)}</b>${prefs.unlockAll ? '（ロックなし）' : ''}
-        <button class="link" data-act="entry-change">入口を変える</button>
-        <button class="link" data-act="settings">設定</button></p>`;
+      return `<p class="entry-now">${tr('入口：', 'Mode: ')}<b>${esc(tr(ENTRIES[prefs.entry].name, ENTRIES[prefs.entry].en))}</b>${prefs.unlockAll ? tr('（ロックなし）', ' (all levels open)') : ''}
+        <button class="link" data-act="entry-change">${tr('入口を変える', 'Change')}</button>
+        <button class="link" data-act="settings">${tr('設定', 'Settings')}</button></p>`;
     }
     return `<section class="entry">
-      <h2>どこから始めますか？</h2>
-      <div class="entry-cards">${Object.entries(ENTRIES).map(([k, e]) => `<button class="entry-card" data-act="entry" data-v="${k}"><b>${esc(e.name)}</b><span>${esc(e.desc)}</span></button>`).join('')}</div>
-      <p class="muted small">あとから「入口を変える」で選び直せます。文字の大きさなどは「設定」で変えられます。<button class="link" data-act="settings">設定</button></p>
+      <h2>${tr('どこから始めますか？', 'Where would you like to start?')}</h2>
+      <div class="entry-cards">${Object.entries(ENTRIES).map(([k, e]) => `<button class="entry-card" data-act="entry" data-v="${k}"><b>${esc(tr(e.name, e.en))}</b><span>${esc(tr(e.desc, e.enDesc))}</span></button>`).join('')}</div>
+      <p class="muted small">${tr('あとから「入口を変える」で選び直せます。文字の大きさやふりがなは「設定」で変えられます。', 'You can change this later. Text size, furigana and language are in Settings.')}<button class="link" data-act="settings">${tr('設定', 'Settings')}</button></p>
     </section>`;
   }
   function chooseEntry(k) {
@@ -625,13 +680,16 @@
     const radio = (name, v, label) => `<label class="opt-line"><input type="radio" name="${name}" value="${v}" ${String(prefs[name]) === String(v) ? 'checked' : ''} data-pref="${name}"> ${label}</label>`;
     const check = (name, label, note) => `<label class="opt-line"><input type="checkbox" ${prefs[name] ? 'checked' : ''} data-pref="${name}"> ${label}${note ? `<span class="muted small">　${note}</span>` : ''}</label>`;
     openModal(`
-      <h3>設定</h3>
-      <fieldset><legend>本文の文字の大きさ</legend>${Object.entries(FONTS).map(([k, l]) => radio('font', k, l)).join('')}</fieldset>
-      <fieldset><legend>遊び方</legend>
-        ${check('unlockAll', '難易度のロックを外す', 'どの難易度もすぐに遊べます')}
-        ${check('pick', 'Lv.3〜4 は書かずに候補から選ぶ', 'スマホで書くのが大変なときに')}
+      <h3>${tr('設定', 'Settings')}</h3>
+      <fieldset><legend>${tr('画面の言葉', 'Language')}</legend>${radio('lang', 'ja', '日本語')}${radio('lang', 'en', 'English')}</fieldset>
+      <fieldset><legend>${tr('ふりがな', 'Furigana (readings over kanji)')}</legend>${Object.entries(FURI).map(([k, l]) => radio('furi', k, tr(l[0], l[1]))).join('')}
+        <p class="muted small">${tr('ふりがなは自動で付けているので、まれにまちがいがあります。伏字の答えには付きません。', 'Furigana are added automatically and may sometimes be wrong. They are never shown on the blanks.')}</p></fieldset>
+      <fieldset><legend>${tr('本文の文字の大きさ', 'Text size')}</legend>${Object.entries(FONTS).map(([k, l]) => radio('font', k, tr(l[0], l[1]))).join('')}</fieldset>
+      <fieldset><legend>${tr('遊び方', 'Play')}</legend>
+        ${check('unlockAll', tr('難易度のロックを外す', 'Open all levels'), tr('どの難易度もすぐに遊べます', 'Play any level right away'))}
+        ${check('pick', tr('Lv.3〜4 は書かずに候補から選ぶ', 'Lv.3–4: pick from choices instead of typing'), tr('スマホで書くのが大変なときに', 'Handy on phones or without a Japanese keyboard'))}
       </fieldset>
-      <div class="row"><button class="primary" data-act="modal-close">閉じる</button></div>`);
+      <div class="row"><button class="primary" data-act="modal-close">${tr('閉じる', 'Close')}</button></div>`);
   }
 
   // 書かずに選ぶとき（Lv.3〜4）の、まちがいの候補。ほかの話の答えから、文字数の近いものを選ぶ
@@ -669,10 +727,10 @@
         <h2>${esc(st.title)}</h2>
         <p class="intro">${esc(prefs.unlockAll && st.introOpen ? st.introOpen : st.intro || '')}</p>
         <div class="row">
-          ${!anyPlayed ? `<button class="primary" data-act="open" data-s="${si}" data-p="0">第1話から</button>`
-            : unread >= 0 ? `<button class="primary" data-act="open" data-s="${si}" data-p="${unread}">つづきから（第${storyNo(st, unread)}話）</button>` : ''}
-          <button data-act="random" data-s="${si}">おまかせで1話</button>
-          <span class="muted small">読んだ話 ${Object.keys(p.best).length} / ${st.pages.length}</span>
+          ${!anyPlayed ? `<button class="primary" data-act="open" data-s="${si}" data-p="${st.order[0]}">${tr('第1話から', 'Start')}</button>`
+            : unread >= 0 ? `<button class="primary" data-act="open" data-s="${si}" data-p="${unread}">${tr(`つづきから（第${storyNo(st, unread)}話）`, `Continue (#${storyNo(st, unread)})`)}</button>` : ''}
+          <button data-act="random" data-s="${si}">${tr('おまかせで1話', 'Random story')}</button>
+          <span class="muted small">${tr('読んだ話', 'Read')} ${Object.keys(p.best).length} / ${st.pages.length}</span>
         </div>
         ${lvs.map(lv => {
           const open = levelOpen(st, p, lv);
@@ -681,8 +739,8 @@
           const prevLv = lvs[lvs.indexOf(lv) - 1];
           return `<details class="lvgroup" ${lv === showLv ? 'open' : ''}>
             <summary>
-              <span class="lv-badge lv${lv}">Lv.${lv}</span> <b>${esc((LEVELS[lv] || LEVELS[6]).name)}</b>
-              <span class="muted small">${open ? `${done} / ${idx.length} 話${done === idx.length ? ' <span class="badge-done">全話読了</span>' : ''}` : `Lv.${prevLv} を${UNLOCK_COUNT}話こなすと開きます`}</span>
+              <span class="lv-badge lv${lv}">Lv.${lv}</span> <b>${esc(lvName(LEVELS[lv] || LEVELS[6]))}</b>
+              <span class="muted small">${open ? `${done} / ${idx.length}${tr(' 話', '')}${done === idx.length ? ` <span class="badge-done">${tr('全話読了', 'All read')}</span>` : ''}` : tr(`Lv.${prevLv} を${UNLOCK_COUNT}話こなすと開きます`, `Finish ${UNLOCK_COUNT} stories at Lv.${prevLv} to open`)}</span>
             </summary>
             <ol class="toc">
               ${idx.map(pi => {
@@ -742,18 +800,19 @@
     const levelUp = prev && page.level > prev.level && !S.checked;
     app.innerHTML = `
       <nav class="bar">
-        <button class="link" data-act="home">← 目次</button>
+        <button class="link" data-act="home">${tr('← 目次', '← Home')}</button>
         <span class="bar-title">${esc(story.title)}</span>
         <span class="bar-page">${S.daily !== null ? `今日の一話 #${dailyNoOf(S.daily)}` : story.made ? '先生の問題' : story.collection ? `第${storyNo(story, pi)}話` : `${pi + 1} / ${story.pages.length}`}</span>
         ${dirSwitch()}
       </nav>
-      ${levelUp ? `<div class="levelup">難易度アップ！　<b>Lv.${page.level} ${esc(lv.name)}</b><br>${esc(lv.desc)}</div>` : ''}
-      <div class="lv"><span class="lv-badge lv${page.level}">Lv.${page.level}</span> <b>${esc(lv.name)}</b><span class="muted">${esc(lv.desc)}</span>
-        ${pi > 0 && !story.collection && !story.made ? '<button class="reread" data-act="reader-open">前のページを読み返す</button>' : ''}
-        <button class="link small linkbtn" data-act="page-link">リンク・QR</button></div>
+      ${levelUp ? `<div class="levelup">${tr('難易度アップ！', 'Level up!')}　<b>Lv.${page.level} ${esc(lvName(lv))}</b><br>${esc(lvDesc(lv))}</div>` : ''}
+      <div class="lv"><span class="lv-badge lv${page.level}">Lv.${page.level}</span> <b>${esc(lvName(lv))}</b><span class="muted">${esc(lvDesc(lv))}</span>
+        ${pi > 0 && !story.collection && !story.made ? `<button class="reread" data-act="reader-open">${tr('前のページを読み返す', 'Reread earlier pages')}</button>` : ''}
+        ${kanjiLevel(page) ? `<span class="kanji-lv">${esc(kanjiLevel(page))}</span>` : ''}
+        <button class="link small linkbtn" data-act="page-link">${tr('リンク・QR', 'Link / QR')}</button></div>
       <article class="paper">
         <h2>${esc(page.title)}</h2>
-        ${S.paras.map(p => `<p class="${p.letter ? 'letter' : ''}">${p.parts.map(renderPart).join('')}</p>`).join('')}
+        ${parasForView().map(p => `<p class="${p.letter ? 'letter' : ''}">${p.parts.map(renderPart).join('')}</p>`).join('')}
       </article>
       ${page.credit ? `<p class="credit-line">出典：${esc(page.credit)}</p>` : ''}
       ${scrollHint}
@@ -769,8 +828,15 @@
     }
   }
 
+  // ふりがなを付けるときは、ふりがな入りの本文で段落を組み直す（伏字は同じ順に並ぶ）
+  function parasForView() {
+    if (S.story.made || !furiOn(S.page)) return S.paras;
+    if (!window.FURIGANA) { ensureFurigana(); return S.paras; }
+    const t = window.FURIGANA[S.page.title];
+    return t ? parsePage(t).paras : S.paras;
+  }
   function renderPart(part) {
-    if (part.t === 'text') return esc(part.v);
+    if (part.t === 'text') return rubyHtml(part.v);
     const i = part.i, b = S.blanks[i];
     if (S.checked || S.locked[i]) return renderResult(i);
     if (S.dialog && !(b.kind === 'word' && S.lv.mode === 'choice')) return renderEditButton(i);
@@ -836,7 +902,7 @@
   function renderHints() {
     if (S.checked || S.lv.mode === 'choice') return '';
     return `<div class="hints">
-      <span class="muted">ヒント（最初の文字。使った伏字は半分の点）</span>
+      <span class="muted">${tr('ヒント（最初の文字。使った伏字は半分の点）', 'Hint (first character, halves the points)')}</span>
       <div class="row">${S.blanks.map((b, i) => S.locked[i] ? '' : S.hinted[i]
         ? `<span class="hint-open">${num(i)} ${esc(hintText(b))}…</span>`
         : `<button class="chip" data-act="hint" data-i="${i}">${num(i)}</button>`).join('')}</div>
@@ -860,38 +926,39 @@
 
   function renderFooter() {
     if (!S.checked) {
-      const warn = S.warned ? `<p class="warn">まだ空いている伏字があります。もう一度押すと、このまま答え合わせします。</p>` : '';
+      const warn = S.warned ? `<p class="warn">${tr('まだ空いている伏字があります。もう一度押すと、このまま答え合わせします。', 'Some blanks are still empty. Press again to check anyway.')}</p>` : '';
       const tries = maxTries();
       if (S.attempt === 0) {
         return `<div class="actions">
           ${warn}
-          <button class="primary big" data-act="check">答え合わせ</button>
-          ${tries > 1 ? `<p class="muted small tries-note">答え合わせは${tries}回まで。${tries - 1}回目までは、合っている伏字だけが開きます。<br>2回目で合うと半分、3回目で合うと4分の1の点です。</p>` : ''}
+          <button class="primary big" data-act="check">${tr('答え合わせ', 'Check answers')}</button>
+          ${tries > 1 ? `<p class="muted small tries-note">${tr(`答え合わせは${tries}回まで。${tries - 1}回目までは、合っている伏字だけが開きます。<br>2回目で合うと半分、3回目で合うと4分の1の点です。`, `Up to ${tries} tries. Until the last one, only correct blanks are revealed.<br>Correct on the 2nd try: half points; 3rd try: a quarter.`)}</p>` : ''}
         </div>`;
       }
       const okN = S.locked.filter(Boolean).length;
       const left = tries - S.attempt;
       return `<div class="actions retry">
-        <p class="retry-msg">合っている伏字だけを開きました（${okN} / ${S.blanks.length}）。<br>× と △ のところを直して、もう一度答え合わせできます。</p>
+        <p class="retry-msg">${tr(`合っている伏字だけを開きました（${okN} / ${S.blanks.length}）。<br>× と △ のところを直して、もう一度答え合わせできます。`, `Correct blanks are revealed (${okN} / ${S.blanks.length}).<br>Fix the × and △ ones and check again.`)}</p>
         ${warn}
-        <button class="primary big" data-act="check">答え合わせ（${S.attempt + 1}回目）</button>
-        <p class="muted small tries-note">${left === 1 ? '次がさいごです。答えがすべて出ます。' : `あと${left}回`}</p>
-        <button class="link" data-act="reveal">答えを見る</button>
+        <button class="primary big" data-act="check">${tr(`答え合わせ（${S.attempt + 1}回目）`, `Check (try ${S.attempt + 1})`)}</button>
+        <p class="muted small tries-note">${left === 1 ? tr('次がさいごです。答えがすべて出ます。', 'Last try. All answers will be shown.') : tr(`あと${left}回`, `${left} tries left`)}</p>
+        <button class="link" data-act="reveal">${tr('答えを見る', 'Show answers')}</button>
       </div>`;
     }
     const got = S.blanks.reduce((a, _, i) => a + scoreOf(i), 0);
     const last = S.pi === S.story.pages.length - 1;
     const r = pageRatio();
     const greatN = S.great.filter(Boolean).length;
-    const msg = greatN ? `素晴らしい！ 良い表現が${greatN}つありました。` : r >= 0.9 ? 'おみごと！ よく読めています。' : r >= 0.6 ? 'いい調子です。' : '前後の文をもう一度読んでみましょう。';
+    const msg = greatN ? tr(`素晴らしい！ 良い表現が${greatN}つありました。`, `Brilliant! ${greatN} especially good expression(s).`)
+      : r >= 0.9 ? tr('おみごと！ よく読めています。', 'Excellent reading!') : r >= 0.6 ? tr('いい調子です。', 'Nice work.') : tr('前後の文をもう一度読んでみましょう。', 'Try reading the sentences around each blank again.');
     return `<div class="score">
       <div class="score-star">${stars(r)}</div>
-      <div class="score-num">${fmt(got)} / ${S.blanks.length} 点</div>
+      <div class="score-num">${fmt(got)} / ${S.blanks.length}${tr(' 点', ' points')}</div>
       <p class="${greatN ? 'great-msg' : ''}">${msg}</p>
       ${renderMoreGoods()}
       ${S.daily !== null ? renderShare(S.daily) : ''}
       <div class="row center">
-        <button data-act="retry">もう一度</button>
+        <button data-act="retry">${tr('もう一度', 'Try again')}</button>
         <button class="primary" data-act="next">${nextLabel(last)}</button>
       </div>
     </div>`;
@@ -904,13 +971,13 @@
   }
   function renderMoreGoods() {
     const rows = S.blanks.map((b, i) => S.great[i] || !b.goods.length ? '' : `<li><span class="num">${num(i)}</span>${esc(goodsToShow(b).join('、'))}</li>`).join('');
-    return rows ? `<details class="more-goods"><summary>こんな表現だと点が上がります</summary><ul>${rows}</ul></details>` : '';
+    return rows ? `<details class="more-goods"><summary>${tr('こんな表現だと点が上がります', 'Expressions that earn bonus points')}</summary><ul>${rows}</ul></details>` : '';
   }
   function nextLabel(last) {
-    if (S.daily !== null || S.story.made) return '目次へ';
+    if (S.daily !== null || S.story.made) return tr('目次へ', 'Home');
     if (S.story.collection) {
-      if (nextOpen(S.story, S.pi) < 0) return '目次へ';
-      return dir === 'v' ? '← 次の話へ' : '次の話へ →';
+      if (nextOpen(S.story, S.pi) < 0) return tr('目次へ', 'Home');
+      return dir === 'v' ? '← 次の話へ' : tr('次の話へ →', 'Next story →');
     }
     if (last) return 'おわりへ';
     return dir === 'v' ? '← 次のページへ' : '次のページへ →';
@@ -921,24 +988,24 @@
     const b = S.blanks[i];
     const v = S.values[i].trim();
     const ok = S.raw[i] === 1 || S.self[i];
-    const hintNote = (S.hinted[i] ? '<span class="muted small">（ヒント）</span>' : '')
-      + (S.gotAt[i] > 1 && (ok || S.raw[i] > 0) ? `<span class="muted small">（${S.gotAt[i]}回目）</span>` : '');
+    const hintNote = (S.hinted[i] ? `<span class="muted small">${tr('（ヒント）', ' (hint)')}</span>` : '')
+      + (S.gotAt[i] > 1 && (ok || S.raw[i] > 0) ? `<span class="muted small">${tr(`（${S.gotAt[i]}回目）`, ` (try ${S.gotAt[i]})`)}</span>` : '');
     if (b.kind === 'word') {
-      const yomiNote = S.yomi[i] && !S.self[i] ? `<span class="muted small">（読みが同じ：${esc(S.yomi[i])}）</span>` : '';
+      const yomiNote = S.yomi[i] && !S.self[i] ? `<span class="muted small">${tr('（読みが同じ：', ' (same reading: ')}${esc(S.yomi[i])}${tr('）', ')')}</span>` : '';
       if (ok) return `<mark class="ok ${S.great[i] ? 'is-great' : ''}"><span class="num">${num(i)}</span>${esc(v)}${greatBadge(i)}${hintNote}${yomiNote}</mark>`;
-      return `<span class="ng"><span class="num">${num(i)}</span><s>${v ? esc(v) : '空欄'}</s><b>${esc(b.answers[0])}</b></span>`;
+      return `<span class="ng"><span class="num">${num(i)}</span><s>${v ? esc(v) : tr('空欄', 'blank')}</s><b>${esc(b.answers[0])}</b></span>`;
     }
     const mark = ok ? '○' : S.raw[i] > 0 ? '△' : '×';
     const cls = ok ? 'ok' : S.raw[i] > 0 ? 'part' : 'bad';
-    const selfBtn = !ok && v ? `<button class="chip" data-act="self" data-i="${i}">この答えでも合っている</button>` : '';
+    const selfBtn = !ok && v ? `<button class="chip" data-act="self" data-i="${i}">${tr('この答えでも合っている', 'My answer is also right')}</button>` : '';
     const same = norm(v) === norm(b.model);
     if (isPhrase(b)) {
-      return `<span class="phr-res ${cls}"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${v ? esc(v) : '（空欄）'}${greatBadge(i)}${hintNote}${S.self[i] ? '<span class="muted small">（自分で○）</span>' : ''}${same ? '' : `<span class="model">見本：${esc(b.model)}</span>`}</span>${selfBtn}`;
+      return `<span class="phr-res ${cls}"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${v ? esc(v) : '（空欄）'}${greatBadge(i)}${hintNote}${S.self[i] ? '<span class="muted small">（自分で○）</span>' : ''}${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}</span>${selfBtn}`;
     }
     return `<span class="sent-res ${cls}">
       <span class="sent-head"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${greatBadge(i)}${hintNote}${S.self[i] ? '<span class="muted small">（自分で○にした）</span>' : ''}</span>
       <span class="yours">${v ? esc(v) : '（空欄）'}</span>
-      ${same ? '' : `<span class="model">見本：${esc(b.model)}</span>`}
+      ${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}
       ${selfBtn}
     </span>`;
   }
@@ -994,7 +1061,7 @@
   let sheetReturnY = null; // 伏字が枠に隠れないように画面をずらしたとき、閉じたら戻る位置
   function openSheet(i) {
     sheet.innerHTML = `<div class="sheet-inner">
-      <div class="sheet-head"><span>${num(i)} に入る言葉は？</span><button class="link" data-act="close">閉じる</button></div>
+      <div class="sheet-head"><span>${tr(`${num(i)} に入る言葉は？`, `Which word fits ${num(i)}?`)}</span><button class="link" data-act="close">${tr('閉じる', 'Close')}</button></div>
       <div class="opts">${S.choices[i].map(o => `<button class="opt ${S.values[i] === o ? 'sel' : ''}" data-act="pick" data-i="${i}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>
     </div>`;
     sheet.hidden = false;
@@ -1291,7 +1358,9 @@
     prefs[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     savePrefs();
     applyDir();
-    if (!S) renderHome();
+    if (k === 'lang') document.documentElement.lang = prefs.lang;
+    if (S) renderPage(true); else renderHome();
+    if (k === 'lang' || k === 'furi') openSettings(); // 窓の言葉も描き直す
   });
 
   // ---- 書き出し・読み込みの窓 ----
@@ -1449,5 +1518,6 @@
   window.addEventListener('resize', updateScrollHint);
 
   window.addEventListener('hashchange', () => { if (!route()) renderHome(); });
+  if (en()) document.documentElement.lang = 'en';
   if (!route()) renderHome();
 })();

@@ -1,0 +1,8 @@
+{
+  "name": "fuseji-bunko-tools",
+  "private": true,
+  "description": "ふせじ文庫の道具（ふりがなを作るときだけ使う。遊ぶのには要らない）",
+  "dependencies": {
+    "kuromoji": "^0.1.2"
+  }
+}

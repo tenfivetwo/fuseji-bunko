@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuseji Bunko — a Japanese reading puzzle (cloze stories)</title>
+<meta name="description" content="Short Japanese stories with hidden words. Read the context and guess the missing word — a free cloze reading game for learners of Japanese. Furigana, multiple choice, a daily story. No sign-up, no ads.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Fuseji Bunko — guess the hidden words in Japanese stories">
+<meta property="og:description" content="Free cloze reading game for learners of Japanese: short stories, furigana, a daily story, 6 difficulty levels.">
+<meta property="og:url" content="https://tenfivetwo.github.io/fuseji-bunko/en.html">
+<meta property="og:image" content="https://tenfivetwo.github.io/fuseji-bunko/icons/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+  .doc { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  .doc h1 { font-family: var(--serif); font-size: 2em; margin: 8px 0 4px; display: flex; align-items: center; gap: 12px; }
+  .doc h2 { font-family: var(--serif); font-size: 1.3em; margin: 28px 0 8px; }
+  .doc .lead { font-size: 1.1em; color: var(--accent); margin: 0 0 16px; }
+  .doc .start { display: inline-block; background: var(--accent); color: #fff; padding: 12px 28px; border-radius: 999px; text-decoration: none; font-weight: 700; margin: 8px 8px 8px 0; }
+  .doc .start.sub { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .doc table { border-collapse: collapse; width: 100%; font-size: .92em; }
+  .doc th, .doc td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  .doc .example { font-family: var(--serif); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .doc .blank { display: inline-block; min-width: 3em; text-align: center; background: var(--blank); border-radius: 6px; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <h1><img class="logo" src="icon.svg" alt="" width="40" height="40">Fuseji Bunko</h1>
+  <p class="lead">A reading puzzle for learners of Japanese: short stories with hidden words.</p>
+  <p>Each page is a short story in Japanese with a few words hidden (<i>fuseji</i>, “hidden characters”). Read what comes before and after, and work out the missing word. It is the classic <b>cloze</b> exercise, but inside whole stories, so you train real reading, not single sentences.</p>
+  <p>
+    <a class="start" href="index.html?lang=en">Start (English menus, furigana on)</a>
+    <a class="start sub" href="index.html?lang=en#today">Today’s story</a>
+  </p>
+
+  <div class="example">朝、台所から <span class="blank">？</span> の焼けるいいにおいがしてきた。<br><span class="muted small">“In the morning, a nice smell of grilled <b>___</b> came from the kitchen.” → 魚 (fish)</span></div>
+
+  <h2>Who is it for?</h2>
+  <ul>
+    <li>Intermediate and advanced learners (around JLPT N4–N1) who want reading practice that is a little bit of a game</li>
+    <li>Beginners can start with Lv.1–2, where you <b>pick</b> the answer from 3–4 choices</li>
+    <li>Each page shows a rough guide to the kanji used (school grade and old JLPT level)</li>
+  </ul>
+
+  <h2>Levels</h2>
+  <table>
+    <tr><th>Level</th><th>How you answer</th></tr>
+    <tr><td>Lv.1 Easy</td><td>Pick from 3 choices</td></tr>
+    <tr><td>Lv.2 Normal</td><td>Pick from 4 choices (also the “famous passages” from Japanese classics)</td></tr>
+    <tr><td>Lv.3 Hard</td><td>Type the word; □□ shows how many characters. You can switch to choices in Settings</td></tr>
+    <tr><td>Lv.4 Harder</td><td>Type the word, no length hint; up to 3 tries</td></tr>
+    <tr><td>Lv.5 Very hard</td><td>Write a short phrase</td></tr>
+    <tr><td>Lv.6 Master</td><td>Write a whole sentence that fits the story</td></tr>
+  </table>
+  <p class="small">Any spelling with the same reading counts: 引っ越し, 引越し and ひっこし are all correct. Hiragana answers are fine.</p>
+
+  <h2>Helpful settings</h2>
+  <ul>
+    <li><b>Furigana</b>: off / Lv.1–2 only / everywhere (added automatically, so they can occasionally be wrong; never shown on the blanks)</li>
+    <li><b>Horizontal or vertical</b> text (the button at the top right)</li>
+    <li><b>Pick instead of type</b> for Lv.3–4, if you have no Japanese keyboard</li>
+    <li>Pop-up dictionaries such as the browser extension <a href="https://yomitan.wiki/">Yomitan</a> work on the stories, so you can look up words while reading</li>
+  </ul>
+
+  <h2>Today’s story</h2>
+  <p>Every day everyone gets the same story. After you finish, you can share your result as a row of marks (◎○△×) without spoilers.</p>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>Free, no sign-up, no ads. Your progress stays in your browser (you can export it).</li>
+    <li>The stories are original and were written with the help of generative AI (Claude) and checked by the author. The “famous passages” are taken unchanged from public-domain works on <a href="https://www.aozora.gr.jp/">Aozora Bunko</a>.</li>
+    <li>There are no English translations of the stories yet.</li>
+  </ul>
+  <p><a class="start" href="index.html?lang=en">Start reading</a></p>
+  <p class="small muted"><a href="index.html?lang=ja">日本語</a> · <a href="https://github.com/tenfivetwo/fuseji-bunko">GitHub</a></p>
+</main>
+</body>
+</html>

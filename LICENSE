@@ -7,7 +7,9 @@
 |---|---|
 | プログラム（*.js の画面・判定・道具、*.html、*.css、icon.svg と icons/） | MIT License（下に全文） |
 | 物語（stories.js、shorts/、shorts2/ の文章） | 全権利留保。ただし個人で遊ぶこと・授業や家庭学習で使うことは自由（licenses/STORIES.md） |
-| 漢字の読み（kanji.js） | CC BY-SA 4.0（KANJIDIC2 由来。licenses/KANJIDIC2.md） |
+| 漢字の読みと目安（kanji.js、kanji-level.js） | CC BY-SA 4.0（KANJIDIC2 由来。licenses/KANJIDIC2.md） |
+| ふりがな（furigana.js） | 物語・名作と同じ扱い。読みは kuromoji（Apache-2.0）と IPA 辞書で自動で付けた |
+| QR を描く部品（vendor/qrcode.js） | MIT（licenses/qrcode-generator.txt） |
 | 名作の一節（meisaku/ の本文） | 著作権の切れた作品（青空文庫から。licenses/AOZORA.md） |
 
 -----------------------------------------------------------------------
