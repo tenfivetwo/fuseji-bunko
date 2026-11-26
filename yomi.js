@@ -12,6 +12,9 @@
   const DAKU = { か: 'が', き: 'ぎ', く: 'ぐ', け: 'げ', こ: 'ご', さ: 'ざ', し: 'じ', す: 'ず', せ: 'ぜ', そ: 'ぞ',
     た: 'だ', ち: 'ぢ', つ: 'づ', て: 'で', と: 'ど', は: 'ばぱ', ひ: 'びぴ', ふ: 'ぶぷ', へ: 'べぺ', ほ: 'ぼぽ' };
   const cache = new Map();
+  // 送りがなを読みに含めた読み（はな.す の「はなさ」「はなし」など）。字のすぐあとに送りがなが書いてあるときは使わない
+  const okuriOnly = new Map();
+  const PARTICLE = /[のがをにはへとでもやか]/;
 
   // 1字ずつの読みでは出せない語の読み（熟字訓など）。必要に応じて足す
   const WORDS = {
@@ -34,24 +37,26 @@
   //   促音（がく→がっ、ひき→ひっ）、連濁（かさ→がさ）も含める
   function readingsOf(k) {
     if (cache.has(k)) return cache.get(k);
-    const set = new Set();
+    const kind = new Map(); // 読み → true なら送りがなを含めた読みだけから出たもの
+    const add = (r, okuri) => { if (r) kind.set(r, kind.has(r) ? kind.get(r) && okuri : okuri); };
     for (const raw of (DICT[k] || '').split(' ').filter(Boolean)) {
       const [stem, okuri = ''] = toHira(raw).split('.');
-      set.add(stem);
+      add(stem, false);
       if (okuri) {
-        for (let n = 1; n <= okuri.length; n++) set.add(stem + okuri.slice(0, n));
+        for (let n = 1; n <= okuri.length; n++) add(stem + okuri.slice(0, n), true);
         const row = okuri[0] === 'う' ? 'あいうえおわ' : rowOf(okuri[0]);
-        for (const c of row) set.add(stem + c);
+        for (const c of row) add(stem + c, true);
       }
     }
-    for (const r of [...set]) {
-      if (r.length > 1 && 'つちくきり'.includes(r.slice(-1))) set.add(r.slice(0, -1) + 'っ');
+    for (const [r, o] of [...kind]) {
+      if (r.length > 1 && 'つちくきり'.includes(r.slice(-1))) add(r.slice(0, -1) + 'っ', o);
     }
-    for (const r of [...set]) {
-      for (const c of DAKU[r[0]] || '') set.add(c + r.slice(1));
+    for (const [r, o] of [...kind]) {
+      for (const c of DAKU[r[0]] || '') add(c + r.slice(1), o);
     }
-    const list = [...set].filter(Boolean);
+    const list = [...kind.keys()];
     cache.set(k, list);
+    okuriOnly.set(k, new Set(list.filter(r => kind.get(r))));
     return list;
   }
 
@@ -60,7 +65,10 @@
   const optionsAt = (chars, i) => {
     const c = chars[i];
     if (!isKanji(c)) return [[1, c]];
-    const opts = readingsOf(c === '々' && i > 0 ? chars[i - 1] : c).map(r => [1, r]);
+    const k = c === '々' && i > 0 ? chars[i - 1] : c;
+    const next = chars[i + 1] || '';
+    const okuriWritten = /[ぁ-ゖ]/.test(next) && !PARTICLE.test(next);
+    const opts = readingsOf(k).filter(r => !(okuriWritten && okuriOnly.get(k).has(r))).map(r => [1, r]);
     for (const [w, rs] of WORD_LIST) {
       if (!w.every((ch, k) => chars[i + k] === ch)) continue;
       for (const r of rs) {
@@ -90,8 +98,11 @@
   }
 
   // input のどこかに key（ひらがな）と読める部分があるか
-  function containsReading(input, key) {
-    if (!key) return false;
+  const containsReading = (input, key) => readingEnds(input, key, true).length > 0;
+  // key と読める部分が、input の何文字目で終わるか（一覧）。first なら1つ見つけたところでやめる
+  function readingEnds(input, key, first) {
+    const ends = new Set();
+    if (!key) return [];
     const chars = [...input];
     const step = (j, c) => {
       let t = key.slice(0, j) + c;
@@ -107,16 +118,22 @@
       for (const j0 of at[i]) {
         for (const [len, r] of optionsAt(chars, i)) {
           let j = j0;
+          let done = false;
           for (const c of r) {
             j = step(j, c);
-            if (j === key.length) return true;
+            if (j === key.length) { done = true; break; }
+          }
+          if (done) {
+            ends.add(i + len);
+            if (first) return [...ends];
+            continue;
           }
           at[i + len].add(j);
         }
       }
     }
-    return false;
+    return [...ends];
   }
 
-  window.Yomi = { canRead, containsReading, readingsOf, ready: Object.keys(DICT).length > 0 };
+  window.Yomi = { canRead, containsReading, readingEnds, readingsOf, ready: Object.keys(DICT).length > 0 };
 })();

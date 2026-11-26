@@ -221,6 +221,13 @@
       last = re.lastIndex;
     }
     if (last < line.length) parts.push({ t: 'text', v: line.slice(last) });
+    // 伏字の前後の本文（判定で「本文まで書いた答え」を見分けるのに使う）
+    parts.forEach((p, k) => {
+      if (p.t !== 'blank') return;
+      const prev = parts[k - 1], next = parts[k + 1];
+      blanks[p.i].before = prev && prev.t === 'text' ? prev.v.slice(-8) : '';
+      blanks[p.i].after = next && next.t === 'text' ? next.v.slice(0, 8) : '';
+    });
     return parts;
   }
 
@@ -233,50 +240,9 @@
     return { blanks, paras };
   }
 
-  // ---- 判定 ----
-  // 全角半角・カタカナひらがな・句読点や空白の違いは気にしない
-  function norm(s) {
-    return String(s).normalize('NFKC')
-      .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
-      .replace(/[\s、。，．,.!?！？「」『』（）()…・〜~]/g, '')
-      .toLowerCase();
-  }
-  // 読みで比べる（yomi.js）。漢字の書き方や送りがながちがっても、読みが同じなら○
+  // ---- 判定（judge.js）----
+  const { norm, isKana, judgeWord, judgeSentence } = window.Judge;
   const Yomi = window.Yomi && window.Yomi.ready ? window.Yomi : null;
-  const isKana = s => /^[ぁ-ゖー]+$/.test(s);
-
-  // 結果は { score: 1|0, yomi: 読みが同じで○にしたときの、その読み, great: 良い表現だったか }
-  function judgeWord(b, v) {
-    const n = norm(v);
-    if (!n) return { score: 0 };
-    if (b.goods.some(a => norm(a) === n)) return { score: 1, great: true };
-    if (b.answers.some(a => norm(a) === n)) return { score: 1 };
-    const goodHit = Yomi && b.goods.map(norm).filter(isKana).find(r => Yomi.canRead(n, r));
-    if (goodHit) return { score: 1, yomi: goodHit, great: true };
-    const readings = b.answers.map(norm).filter(isKana);
-    const hit = Yomi && readings.find(r => Yomi.canRead(n, r));
-    if (hit) return { score: 1, yomi: hit };
-    if (Yomi && !readings.length && isKana(n) && b.answers.some(a => Yomi.canRead(norm(a), n))) return { score: 1, yomi: n };
-    return { score: 0 };
-  }
-  // 鍵語の組がすべて入っていれば○、一部なら△
-  // ひらがな3文字以上の鍵語は、読みが同じ部分があれば入っているとみなす
-  function keyHit(n, k) {
-    const nk = norm(k);
-    if (n.includes(nk)) return true;
-    return !!Yomi && isKana(nk) && nk.length >= 3 && Yomi.containsReading(n, nk);
-  }
-  function judgeSentence(b, v) {
-    const n = norm(v);
-    if (!n) return { score: 0 };
-    if (norm(b.model) === n) return { score: 1 };
-    // 良い表現の言葉が入っていれば、ほかの鍵語がなくても○
-    if (b.goods.some(k => keyHit(n, k))) return { score: 1, great: true };
-    const total = b.groups.length;
-    if (!total) return { score: 0 };
-    const hit = b.groups.filter(g => g.some(k => keyHit(n, k))).length;
-    return { score: hit === total ? 1 : hit > 0 ? 0.5 : 0 };
-  }
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -781,6 +747,8 @@
       hinted: blanks.map(() => false),
       choices: blanks.map(b => b.kind === 'word' ? shuffle([b.answers[0], ...(b.dummies.length ? b.dummies : pick || (story.made && baseLv.mode === 'choice') ? autoDummies(b, blanks) : [])]) : null),
       checked: false, raw: blanks.map(() => 0), yomi: blanks.map(() => ''), self: [], warned: false,
+      form: blanks.map(() => false), // 言い方のゆれをそろえて○にしたか
+      neg: blanks.map(() => false), // 打ち消しで意味が反対になっていそうか
       // Lv.4 からは答え合わせを3回まで。1・2回目は合っている伏字だけを開き（locked）、ほかは ×／△ の印だけ（missed）
       attempt: 0, locked: blanks.map(() => false), missed: blanks.map(() => 0),
       gotAt: blanks.map(() => 1), // 何回目の答え合わせで決まったか（点の割合に使う）
@@ -991,7 +959,8 @@
     const hintNote = (S.hinted[i] ? `<span class="muted small">${tr('（ヒント）', ' (hint)')}</span>` : '')
       + (S.gotAt[i] > 1 && (ok || S.raw[i] > 0) ? `<span class="muted small">${tr(`（${S.gotAt[i]}回目）`, ` (try ${S.gotAt[i]})`)}</span>` : '');
     if (b.kind === 'word') {
-      const yomiNote = S.yomi[i] && !S.self[i] ? `<span class="muted small">${tr('（読みが同じ：', ' (same reading: ')}${esc(S.yomi[i])}${tr('）', ')')}</span>` : '';
+      const yomiNote = (S.yomi[i] && !S.self[i] ? `<span class="muted small">${tr('（読みが同じ：', ' (same reading: ')}${esc(S.yomi[i])}${tr('）', ')')}</span>` : '')
+        + (S.form[i] && !S.self[i] ? `<span class="muted small">${tr('（言い方のちがいも○：', ' (form accepted: ')}${esc(b.answers[0])}${tr('）', ')')}</span>` : '');
       if (ok) return `<mark class="ok ${S.great[i] ? 'is-great' : ''}"><span class="num">${num(i)}</span>${esc(v)}${greatBadge(i)}${hintNote}${yomiNote}</mark>`;
       return `<span class="ng"><span class="num">${num(i)}</span><s>${v ? esc(v) : tr('空欄', 'blank')}</s><b>${esc(b.answers[0])}</b></span>`;
     }
@@ -999,11 +968,12 @@
     const cls = ok ? 'ok' : S.raw[i] > 0 ? 'part' : 'bad';
     const selfBtn = !ok && v ? `<button class="chip" data-act="self" data-i="${i}">${tr('この答えでも合っている', 'My answer is also right')}</button>` : '';
     const same = norm(v) === norm(b.model);
+    const negNote = S.neg[i] && !ok ? `<span class="muted small neg-note">${tr('（打ち消しになっていて、意味が反対かもしれません）', ' (negated: the meaning may be the opposite)')}</span>` : '';
     if (isPhrase(b)) {
-      return `<span class="phr-res ${cls}"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${v ? esc(v) : '（空欄）'}${greatBadge(i)}${hintNote}${S.self[i] ? '<span class="muted small">（自分で○）</span>' : ''}${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}</span>${selfBtn}`;
+      return `<span class="phr-res ${cls}"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${v ? esc(v) : '（空欄）'}${greatBadge(i)}${hintNote}${negNote}${S.self[i] ? '<span class="muted small">（自分で○）</span>' : ''}${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}</span>${selfBtn}`;
     }
     return `<span class="sent-res ${cls}">
-      <span class="sent-head"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${greatBadge(i)}${hintNote}${S.self[i] ? '<span class="muted small">（自分で○にした）</span>' : ''}</span>
+      <span class="sent-head"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${greatBadge(i)}${hintNote}${negNote}${S.self[i] ? '<span class="muted small">（自分で○にした）</span>' : ''}</span>
       <span class="yours">${v ? esc(v) : '（空欄）'}</span>
       ${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}
       ${selfBtn}
@@ -1022,6 +992,8 @@
       S.raw[i] = r.score;
       S.yomi[i] = r.yomi || '';
       S.great[i] = !!r.great;
+      S.form[i] = !!r.form;
+      S.neg[i] = !!r.neg && r.score < 1;
       S.gotAt[i] = Math.min(S.attempt + 1, maxTries());
       if (r.score === 1) S.locked[i] = true; else S.missed[i] = r.score;
     }
