@@ -128,6 +128,7 @@
 | 道具 | 作るもの | いつ |
 |---|---|---|
 | `node tools/check-stories.js` | （点検だけ） | 物語を足したり直したりしたら |
+| `node tools/bump-icon.js` | `index.html`・`en.html`・`teachers.html`・`manifest.webmanifest` のアイコンの `?v=` | アイコンの絵を変えたら |
 | `node tools/test-judge.js` | （試験だけ） | 判定（`judge.js`・`yomi.js`）や物語を直したら |
 | `node tools/add-answers.js <物語のファイル> <一覧>` | 物語のファイルに答え・鍵語を書き足す | 別解をまとめて足すとき（書き方はファイルの先頭） |
 | `node tools/build-meisaku.js` | `meisaku/data.js`、`licenses/AOZORA.md` | 名作を足すとき（青空文庫から取る。`tools/data/` にためる） |
@@ -238,4 +239,4 @@
 - `shorts2/lv3.js`〜`lv6.js` … あとから足した100話（Lv.3〜6 に25話ずつ、SF多め）
 - `stories.js` … 物語データ（「雨やどりの詩集」「夜の音楽室」「月面のパン屋」各8ページ。どれも Lv.1,1,2,2,3,4,5,6 の順）
 - `style.css` … 見た目（暗い画面設定にも対応）
-- `icon.svg` … アイコンの元の絵。`icons/` の PNG（タブ・スマホのホーム画面用）と `manifest.webmanifest` はこれから作ったもの。絵を変えたら PNG も作り直す
+- `icon.svg` … アイコンの元の絵。`icons/` の PNG（タブ・スマホのホーム画面用）と `manifest.webmanifest` はこれから作ったもの。絵を変えたら PNG も作り直し、`node tools/bump-icon.js` でアイコンのアドレスの `?v=` を上げる（上げないと、スマホのホーム画面に追加し直しても古いアイコンのままになることがある）
