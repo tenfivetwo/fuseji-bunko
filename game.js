@@ -141,6 +141,14 @@
   // 記録（STORE_KEY）と文字の向き（DIR_KEY）を JSON にして、「FUSEJI1:」付きの文字列（base64）にする
   const EXPORTED_KEY = 'fuseji-bunko-exported'; // 最後に書き出した日
   const LASTLV_KEY = 'fuseji-bunko-lastlv'; // 短編集で最後に開いた話の難易度（目次でその難易度を開いておく）
+  const LAST_KEY = 'fuseji-bunko-last'; // 最後に開いた物語と難易度 { id, lv }（目次ではそこだけを開いておく）
+  function loadLast() {
+    try { const v = JSON.parse(storageGet(LAST_KEY)); if (v && v.id) return v; } catch (e) { /* なければ下へ */ }
+    // 前の版の記録（短編集の難易度だけ）から
+    const lv = Number(storageGet(LASTLV_KEY));
+    return lv ? { id: 'hyakuwa', lv } : null;
+  }
+  function saveLast(id, lv) { storageSet(LAST_KEY, JSON.stringify({ id, lv })); }
   const CODE_HEAD = 'FUSEJI1:';
   function storageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function storageSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
@@ -554,6 +562,7 @@
     setHash('');
     closeSheet();
     closeReader();
+    last = loadLast();
     app.innerHTML = `
       <header class="hero">
         <div class="hero-top"><h1><img class="logo" src="icon.svg" alt="">ふせじ文庫</h1>${dirSwitch()}</div>
@@ -575,6 +584,8 @@
             <button class="primary" data-act="open" data-s="${si}" data-p="0">はじめから</button>
             ${p.reached > 0 ? `<button data-act="open" data-s="${si}" data-p="${cont}">つづきから（${cont + 1}ページ目）</button>` : ''}
           </div>
+          <details class="lvgroup" ${isLast(st) ? 'open' : ''}>
+          <summary><b>${tr('目次', 'Contents')}</b><span class="muted small">${Object.keys(p.best).length} / ${st.pages.length}${tr(' ページ', ' pages')}</span></summary>
           <ol class="toc">
             ${st.pages.map((pg, pi) => {
               const locked = pi > p.reached;
@@ -587,6 +598,7 @@
               </button></li>`;
             }).join('')}
           </ol>
+          </details>
         </section>`;
       }).join('')}
       <details class="levels">
@@ -632,6 +644,7 @@
     prefs.unlockAll = e.unlock;
     savePrefs();
     storageSet(LASTLV_KEY, String(e.lv));
+    saveLast('hyakuwa', e.lv);
     // その難易度の、まだ読んでいない最初の話を開く
     const si = STORIES.findIndex(st => st.id === 'hyakuwa');
     if (si < 0) { renderHome(); return; }
@@ -678,6 +691,10 @@
     return [...new Set([...fromPage, ...rest])].slice(0, 3);
   }
 
+  // 目次で開いておく物語か（最後に開いた物語。なければ、ひとページ文庫）
+  let last = null;
+  const isLast = st => last ? last.id === st.id : st.id === 'hyakuwa';
+
   // 短編集の目次：難易度ごとにまとめる
   function renderCollection(st, si) {
     const p = getProg(st.id);
@@ -685,9 +702,10 @@
     const anyPlayed = Object.keys(p.best).length > 0;
     const lvs = levelsOf(st);
     const openLvs = lvs.filter(lv => levelOpen(st, p, lv));
-    // 最後に読んだ話の難易度を開く（まだ読んでいなければ、開いている中でいちばん上の難易度）
-    const lastLv = Number(storageGet(LASTLV_KEY));
-    const showLv = openLvs.includes(lastLv) ? lastLv : openLvs[openLvs.length - 1];
+    // 今やっている物語の、最後に読んだ話の難易度だけを開く。
+    // まだどれも読んでいなければ、ひとページ文庫の、開いている中でいちばん上の難易度を開く
+    const showLv = !isLast(st) ? null
+      : last && openLvs.includes(last.lv) ? last.lv : openLvs[openLvs.length - 1];
     return `
       <section class="story">
         <h2>${esc(st.title)}</h2>
@@ -730,6 +748,7 @@
     const story = opt.story || STORIES[si];
     const page = story.pages[pi];
     if (story.id === 'hyakuwa' && opt.daily === undefined) storageSet(LASTLV_KEY, String(page.level));
+    if (!story.made && opt.daily === undefined) saveLast(story.id, page.level);
     const { blanks, paras } = parsePage(page.text);
     // 設定で「Lv.3〜4 は書かずに選ぶ」にしているときは、言葉の伏字を選ぶ問題にする
     const pick = prefs.pick && (page.level === 3 || page.level === 4);
