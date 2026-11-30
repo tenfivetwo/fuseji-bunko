@@ -9,7 +9,7 @@
 
 | 中身 | ライセンス |
 |---|---|
-| プログラム（*.js の画面・判定・道具、*.html、*.css、icon.svg と icons/） | MIT License（下に全文） |
+| プログラム（*.js の画面・判定・道具、*.html、*.css、icon.svg と icons/） | 全権利留保。ただし遊ぶこと・授業や家庭学習で使うことは自由（下に書いた範囲） |
 | 物語（stories.js、shorts/、shorts2/ の文章） | 全権利留保。ただし個人で遊ぶこと・授業や家庭学習で使うことは自由（licenses/STORIES.md） |
 | 漢字の読みと目安（kanji.js、kanji-level.js） | CC BY-SA 4.0（KANJIDIC2 由来。licenses/KANJIDIC2.md） |
 | ふりがな（furigana.js） | 物語・名作と同じ扱い。読みは kuromoji（Apache-2.0）と IPA 辞書で自動で付けた（licenses/FURIGANA.md） |
@@ -18,24 +18,26 @@
 
 -----------------------------------------------------------------------
 
-MIT License
+プログラムについて
+------------------
 
-Copyright (c) 2026 tenfivetwo
+対象：*.js の画面・判定・道具、*.html、*.css、icon.svg と icons/
+（上の表で、ほかの作者のものとしたファイルは除く）
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Copyright (c) 2026 tenfivetwo. All rights reserved.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+してよいこと（許可を取らなくてよい）
+- ふせじ文庫で遊ぶこと
+- 学校・塾・家庭で、授業や学習に使うこと（画面を映す、印刷して配る、問題のリンクや QR を配る）
+- 感想や結果（○△× の並び）を SNS などで共有すること
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+許可が要ること
+- プログラムを写して配ること、直して公開すること、ほかのアプリやサイトに組み込むこと
+- プログラムを使って、お金を取るものを作ること
+
+ご相談は GitHub の Issue（https://github.com/tenfivetwo/fuseji-bunko/issues）へ。
+
+これまでの版について
+- 全権利留保に変える前（2026年11月まで）に公開した版では、プログラムを MIT License で出していました。
+  その版をすでに手に入れた人には、その版についての MIT の許可が残ります。
+  この版から後のプログラムは、上のとおり全権利留保です。

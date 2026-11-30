@@ -190,13 +190,13 @@
 
 ## ライセンス
 
-© 2026 tenfivetwo（作者が作ったプログラムと物語。著作権は放棄していない）。同梱のデータ・部品（KANJIDIC2 由来の漢字データ、QR の部品、青空文庫の本文）は、それぞれの作者と条件に従う。画面では目次のいちばん下と、teachers.html・en.html の下に出している。
+© 2026 tenfivetwo（作者が作ったプログラムと物語。著作権は放棄していない。どちらも全権利留保）。同梱のデータ・部品（KANJIDIC2 由来の漢字データ、QR の部品、青空文庫の本文）は、それぞれの作者と条件に従う。画面では目次のいちばん下と、teachers.html・en.html の下に出している。
 
 中身によって分かれている（くわしくは `LICENSE`）。
 
 | 中身 | ライセンス |
 |---|---|
-| プログラム（画面・判定・道具、HTML、CSS、アイコン） | MIT |
+| プログラム（画面・判定・道具、HTML、CSS、アイコン） | 全権利留保。遊ぶこと、授業や家庭学習で使うことは自由（`LICENSE` の「プログラムについて」）。2026年11月までの版は MIT で出していた |
 | 物語（`stories.js`、`shorts/`、`shorts2/`） | 全権利留保。遊ぶこと、授業や家庭学習で使うことは自由（`licenses/STORIES.md`） |
 | 漢字の読みと目安（`kanji.js`、`kanji-level.js`） | CC BY-SA 4.0。KANJIDIC2 由来（`licenses/KANJIDIC2.md`、全文は `licenses/CC-BY-SA-4.0.txt`） |
 | QR を描く部品（`vendor/qrcode.js`） | MIT（`licenses/qrcode-generator.txt`） |

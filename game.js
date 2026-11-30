@@ -618,7 +618,7 @@
       </p>
       <p class="foot small muted">${lastExportNote()}</p>
       <p class="foot credit">漢字の読み：<a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a>（EDRDG, CC BY-SA 4.0）</p>
-      <p class="foot credit">© 2026 tenfivetwo${tr('（プログラムと物語。漢字の読み・名作の本文・QR の部品は、それぞれの作者と条件に従います）', ' (code and stories; the kanji data, the famous passages and the QR library follow their own authors’ terms)')}</p>`;
+      <p class="foot credit">© 2026 tenfivetwo${tr('（プログラムと物語。全権利留保。漢字の読み・名作の本文・QR の部品は、それぞれの作者と条件に従います）', ' (code and stories, all rights reserved; the kanji data, the famous passages and the QR library follow their own authors’ terms)')}</p>`;
     applyDir();
     window.scrollTo(0, 0);
     const item = back && app.querySelector(`.toc-item[data-s="${back.si}"][data-p="${back.pi}"]`);
