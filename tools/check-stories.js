@@ -97,6 +97,33 @@ for (const st of all) {
     }
   });
 }
+// 読み解き（notes.js）：伏字の数と kinds の数が合うか、響き合う言葉が本文（伏字の外）にあるか
+require('../notes.js');
+const KINDS = ['ようす', '気持ち', '理由', '流れ', '言い回し', 'つながり'];
+console.log('\n== 読み解き（notes.js）');
+const kindCount = {};
+for (const [id, list] of Object.entries(window.NOTES || {})) {
+  const st = window.STORIES.find(s => s.id === id);
+  if (!st) { warn(id, 'stories.js にない物語'); continue; }
+  if (list.length !== st.pages.length) warn(st.title, `ページの数が ${list.length}（物語は ${st.pages.length}）`);
+  list.forEach((n, pi) => {
+    const pg = st.pages[pi];
+    if (!n || !pg) return;
+    const where = `${st.title} ${pi + 1}ページ目「${pg.title}」`;
+    const blanks = (pg.text.match(re) || []).length;
+    const outside = pg.text.replace(re, '｜');
+    if ((n.kinds || []).length !== blanks) warn(where, `kinds が ${(n.kinds || []).length} 個（伏字は ${blanks} 個）`);
+    (n.kinds || []).forEach(k => { if (!KINDS.includes(k)) warn(where, `読みの種類「${k}」がない（${KINDS.join('・')}）`); kindCount[k] = (kindCount[k] || 0) + 1; });
+    for (const [i, e] of Object.entries(n.echoes || {})) {
+      if (Number(i) >= blanks) warn(where, `echoes の番号 ${i} の伏字がない`);
+      if (!e.note) warn(where, `echoes ${i} に note がない`);
+      (e.words || []).filter(w => !outside.includes(w)).forEach(w => warn(where, `響き合う言葉「${w}」が本文（伏字の外）にない`));
+    }
+    if (!n.point) warn(where, '読みどころ（point）がない');
+  });
+}
+console.log('読みの種類の数:', JSON.stringify(kindCount));
+
 console.log(`\n良い表現がある伏字: ${goodCount} / ${blankCount}（Lv.3 以上）`);
 const often = Object.entries(answerCount).filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1]);
 if (often.length) console.log('\n答えによく出る言葉（5回以上）:', often.map(([a, n]) => `${a}×${n}`).join(' '));

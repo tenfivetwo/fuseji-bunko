@@ -367,3 +367,36 @@ a.link { color: var(--accent); margin: 0 6px; }
 /* ふりがな・漢字の目安 */
 ruby rt { font-size: .5em; font-family: var(--sans); color: var(--muted); }
 .kanji-lv { font-size: .78em; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+
+/* 読み解き（答え合わせのあと）：本文で響き合う言葉と、その一言・読みどころ */
+.paper .echo { text-decoration: underline 2px var(--part); text-underline-offset: .25em; text-decoration-skip-ink: none; border-radius: 3px; transition: background-color .3s; }
+.paper .echo.glow { background: var(--part-bg); box-shadow: 0 0 0 2px var(--part-bg); animation: echo-glow 1.4s ease-out 2; }
+@keyframes echo-glow { 0% { background: var(--part); color: var(--paper); } 100% { background: var(--part-bg); } }
+@media (prefers-reduced-motion: reduce) { .paper .echo.glow { animation: none; } }
+.notes { margin-top: 20px; background: var(--paper); border-radius: 14px; padding: 16px 20px; box-shadow: var(--shadow); }
+.notes h3 { margin: 0 0 2px; font-family: var(--serif); font-size: 1.15em; }
+.notes > p { margin: 0 0 10px; }
+.echo-list { list-style: none; margin: 0; padding: 0; }
+.echo-list li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-top: 1px dashed var(--line); }
+.echo-list li:first-child { border-top: 0; }
+.echo-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; min-inline-size: 7.5em; }
+.echo-btn:disabled { opacity: 1; cursor: default; }
+.echo-btn.on { background: var(--part-bg) !important; border-color: var(--part) !important; }
+.echo-btn .num { color: var(--accent); }
+.kind-chip { font-size: .8em; color: var(--muted); }
+.echo-note { line-height: 1.7; font-size: .95em; }
+.point { margin-top: 12px; padding: 10px 14px; border-inline-start: 4px solid var(--accent); background: var(--field); border-radius: 0 8px 8px 0; }
+.point b { color: var(--accent); font-size: .9em; }
+.point p { margin: 4px 0 0; line-height: 1.8; font-family: var(--serif); }
+
+/* 目次の「読みの地図」 */
+.readmap .rm { list-style: none; margin: 10px 0 0; padding: 0; }
+.rm-row { display: grid; grid-template-columns: 7.5em 1fr 5.5em; grid-template-areas: "name bar num" "desc desc desc"; gap: 2px 10px; align-items: center; padding: 6px 0; }
+.rm-name { grid-area: name; font-weight: 600; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.rm-desc { grid-area: desc; }
+.rm-bar { grid-area: bar; block-size: 10px; background: var(--field); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+.rm-bar i { display: block; block-size: 100%; background: var(--accent); border-radius: 999px; }
+.rm-num { grid-area: num; text-align: end; }
+.rm-tag { font-size: .72em; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--part-bg); color: var(--part); }
+.rm-tag.good { background: var(--ok-bg); color: var(--ok); }
+.rm-tip { margin: 10px 0 0; padding: 8px 12px; background: var(--field); border-radius: 8px; }

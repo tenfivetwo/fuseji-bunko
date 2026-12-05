@@ -154,7 +154,7 @@
   function storageSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
 
   function exportCode() {
-    const json = JSON.stringify({ app: 'fuseji-bunko', v: 1, at: new Date().toISOString(), progress: loadAll(), dir });
+    const json = JSON.stringify({ app: 'fuseji-bunko', v: 1, at: new Date().toISOString(), progress: loadAll(), kinds: loadKinds(), dir });
     const bytes = new TextEncoder().encode(json);
     let bin = '';
     bytes.forEach(b => { bin += String.fromCharCode(b); });
@@ -246,6 +246,134 @@
       return { letter, parts: parseLine(letter ? l.slice(1).trim() : l, blanks) };
     });
     return { blanks, paras };
+  }
+
+  // ---- 読み解き（notes.js：伏字の種類・響き合う言葉・読みどころ。答え合わせのあとに出す）----
+  const NOTES = window.NOTES || {};
+  const KINDS = {
+    'ようす': ['ようす', 'Scene', '場面や物のようすから決まる', 'Decided by the scene or objects'],
+    '気持ち': ['気持ち', 'Feelings', '人の気持ちを読む', 'Reading how people feel'],
+    '理由': ['理由', 'Reasons', 'なぜそうなるかをたどる', 'Tracing cause and effect'],
+    '流れ': ['流れ', 'Sequence', '前後の出来事や時の順番から決まる', 'Decided by what happens before and after'],
+    '言い回し': ['言い回し', 'Expressions', '決まった言い方・言葉の組み合わせ', 'Set phrases and word pairs'],
+    'つながり': ['つながり', 'Connections', '離れたページや遠くの文に手がかりがある', 'The clue is far away, even on another page'],
+  };
+  const kindName = k => (KINDS[k] ? (en() ? KINDS[k][1] : KINDS[k][0]) : k);
+  const notesOf = (story, pi) => (!story.made && NOTES[story.id] && NOTES[story.id][pi]) || null;
+  const KINDS_KEY = 'fuseji-bunko-kinds'; // 読みの地図：{ "物語id/ページ": [伏字ごとの点（0〜1）] }。最後に解いた結果を残す
+  function loadKinds() { try { return JSON.parse(storageGet(KINDS_KEY)) || {}; } catch (e) { return {}; } }
+  function saveKinds() {
+    if (!S.notes || !S.notes.kinds || S.daily !== null) return;
+    const rec = loadKinds();
+    rec[`${S.story.id}/${S.pi}`] = S.blanks.map((_, i) => Math.round(Math.min(1, scoreOf(i)) * 100) / 100);
+    storageSet(KINDS_KEY, JSON.stringify(rec));
+  }
+
+  // 本文に響き合う言葉の印を付ける（ふりがなの ｛漢字｜かな｝ は1つのかたまりとして扱う）
+  function echoHtml(s) {
+    const echoes = (S && S.checked && S.notes && S.notes.echoes) || null;
+    if (!echoes) return rubyHtml(s);
+    const toks = [];
+    const tre = /｛([^｜｝]+)｜([^｝]+)｝|[\s\S]/gu;
+    let m;
+    while ((m = tre.exec(s))) toks.push(m[1] !== undefined ? { base: m[1], html: `<ruby>${esc(m[1])}<rt>${esc(m[2])}</rt></ruby>` } : { base: m[0], html: esc(m[0]) });
+    const plain = toks.map(t => t.base).join('');
+    const at = [];
+    toks.forEach((t, k) => { for (let c = 0; c < t.base.length; c++) at.push(k); });
+    const marks = toks.map(() => null);
+    for (const [i, e] of Object.entries(echoes)) {
+      for (const w of e.words || []) {
+        let from = 0, x;
+        while (w && (x = plain.indexOf(w, from)) >= 0) {
+          for (let c = x; c < x + w.length; c++) { const k = at[c]; marks[k] = marks[k] || new Set(); marks[k].add(i); }
+          from = x + w.length;
+        }
+      }
+    }
+    let out = '', cur = null;
+    toks.forEach((t, k) => {
+      const key = marks[k] ? [...marks[k]].join(' ') : null;
+      if (key !== cur) {
+        if (cur) out += '</span>';
+        if (key) out += `<span class="echo" data-e="${key}">`;
+        cur = key;
+      }
+      out += t.html;
+    });
+    if (cur) out += '</span>';
+    return out;
+  }
+
+  // 答え合わせのあとの「読み解き」：伏字ごとの種類と、響き合う言葉の一言、読みどころ
+  function renderNotes() {
+    const n = S.notes;
+    if (!S.checked || !n) return '';
+    const rows = S.blanks.map((b, i) => {
+      const k = n.kinds && n.kinds[i];
+      const e = n.echoes && n.echoes[i];
+      if (!k && !e) return '';
+      const lit = e && e.words && e.words.length;
+      return `<li><button class="echo-btn" data-act="echo" data-i="${i}" ${lit ? '' : 'disabled'} title="${tr('本文の言葉を光らせる', 'Light up the words')}"><span class="num">${num(i)}</span>${k ? `<span class="kind-chip">${esc(kindName(k))}</span>` : ''}</button><span class="echo-note">${e ? esc(e.note) : ''}</span></li>`;
+    }).join('');
+    return `<section class="notes">
+      <h3>${tr('読み解き', 'Reading notes')}</h3>
+      <p class="muted small">${tr('番号を押すと、本文の中で響き合う言葉が光ります。', 'Press a number to light up the related words in the text.')}</p>
+      <ol class="echo-list">${rows}</ol>
+      ${n.point ? `<div class="point"><b>${tr('読みどころ', 'What to notice')}</b><p>${esc(n.point)}</p></div>` : ''}
+    </section>`;
+  }
+  function lightEcho(i) {
+    const spans = [...app.querySelectorAll('.paper .echo')].filter(el => el.dataset.e.split(' ').includes(String(i)));
+    app.querySelectorAll('.paper .echo.glow').forEach(el => el.classList.remove('glow'));
+    app.querySelectorAll('.echo-btn.on').forEach(el => el.classList.remove('on'));
+    const btn = app.querySelector(`.echo-btn[data-i="${i}"]`);
+    if (btn) btn.classList.add('on');
+    spans.forEach(el => { void el.offsetWidth; el.classList.add('glow'); });
+    if (spans[0]) spans[0].scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  }
+
+  // 目次の「読みの地図」：伏字の種類ごとの、最後に解いたときの点の平均
+  function renderReadMap() {
+    if (!STORIES.some(st => NOTES[st.id])) return '';
+    const rec = loadKinds();
+    const sum = {};
+    for (const st of STORIES) {
+      (NOTES[st.id] || []).forEach((n, pi) => {
+        const r = rec[`${st.id}/${pi}`];
+        if (!r || !n || !n.kinds) return;
+        n.kinds.forEach((k, i) => {
+          if (typeof r[i] !== 'number') return;
+          sum[k] = sum[k] || { n: 0, s: 0 };
+          sum[k].n++;
+          sum[k].s += r[i];
+        });
+      });
+    }
+    const ks = Object.keys(KINDS).filter(k => sum[k]);
+    const names = STORIES.filter(st => NOTES[st.id]).map(st => st.title).join('・');
+    const head = `<h2>${tr('読みの地図', 'Your reading map')}</h2>`;
+    if (!ks.length) {
+      return `<section class="story readmap">${head}<p class="muted">${tr(`長編（${names}）を解くと、伏字の種類ごとに、得意なところともう一歩のところがここに出ます。`, 'Solve the long stories to see which kinds of blanks you are good at.')}</p></section>`;
+    }
+    const rate = k => sum[k].s / sum[k].n;
+    const enough = ks.filter(k => sum[k].n >= 3);
+    const best = enough.length >= 2 ? enough.reduce((a, b) => rate(b) > rate(a) ? b : a) : null;
+    const worst = enough.length >= 2 ? enough.reduce((a, b) => rate(b) < rate(a) ? b : a) : null;
+    const gap = best && worst && rate(best) - rate(worst) >= 0.1;
+    const rows = Object.keys(KINDS).map(k => {
+      const d = KINDS[k];
+      const desc = en() ? d[3] : d[2];
+      if (!sum[k]) return `<li class="rm-row empty"><span class="rm-name">${esc(kindName(k))}</span><span class="rm-desc muted small">${esc(desc)}</span><span class="rm-bar"><i style="inline-size:0"></i></span><span class="rm-num muted small">${tr('まだ', '—')}</span></li>`;
+      const p = Math.round(rate(k) * 100);
+      const tag = gap && k === best ? `<span class="rm-tag good">${tr('得意', 'Strong')}</span>` : gap && k === worst ? `<span class="rm-tag">${tr('もう一歩', 'To work on')}</span>` : '';
+      return `<li class="rm-row"><span class="rm-name">${esc(kindName(k))}${tag}</span><span class="rm-desc muted small">${esc(desc)}</span><span class="rm-bar"><i style="inline-size:${p}%"></i></span><span class="rm-num small">${p}%<span class="muted">${tr(`（${sum[k].n}問）`, ` (${sum[k].n})`)}</span></span></li>`;
+    }).join('');
+    const tip = gap ? tr(`「${kindName(worst)}」の伏字は、${KINDS[worst][2]}問題です。答え合わせのあとの「読み解き」で、手がかりの場所を確かめてみましょう。`, `Check the reading notes after each page to see where the clues for "${kindName(worst)}" were.`) : '';
+    return `<section class="story readmap">${head}
+      <p class="muted small">${tr(`長編（${names}）の伏字を、読み方の種類に分けました。それぞれのページを最後に解いたときの点です。`, 'Blanks in the long stories, grouped by the kind of reading they need (your latest try on each page).')}</p>
+      <ul class="rm">${rows}</ul>
+      ${tip ? `<p class="small rm-tip">${esc(tip)}</p>` : ''}
+    </section>`;
   }
 
   // ---- 判定（judge.js）----
@@ -601,6 +729,7 @@
           </details>
         </section>`;
       }).join('')}
+      ${renderReadMap()}
       <details class="levels">
         <summary>難易度のしくみ</summary>
         <dl>${Object.entries(LEVELS).map(([k, l]) => `<dt><span class="lv-badge lv${k}">Lv.${k}</span> ${esc(l.name)}</dt><dd>${esc(l.desc)}</dd>`).join('')}</dl>
@@ -773,6 +902,7 @@
       attempt: 0, locked: blanks.map(() => false), missed: blanks.map(() => 0),
       gotAt: blanks.map(() => 1), // 何回目の答え合わせで決まったか（点の割合に使う）
       great: blanks.map(() => false), // 良い表現で答えたか
+      notes: notesOf(story, pi), // 読み解き（長編だけ）
     };
     setHash(S.daily !== null ? '#today' : story.made ? story.hash : pageHash(si, pi));
     renderPage();
@@ -804,6 +934,7 @@
       </article>
       ${page.credit ? `<p class="credit-line">出典：${esc(page.credit)}</p>` : ''}
       ${scrollHint}
+      ${renderNotes()}
       ${renderHints()}
       ${renderFooter()}`;
     applyDir();
@@ -824,7 +955,7 @@
     return t ? parsePage(t).paras : S.paras;
   }
   function renderPart(part) {
-    if (part.t === 'text') return rubyHtml(part.v);
+    if (part.t === 'text') return echoHtml(part.v);
     const i = part.i, b = S.blanks[i];
     if (S.checked || S.locked[i]) return renderResult(i);
     if (S.dialog && !(b.kind === 'word' && S.lv.mode === 'choice')) return renderEditButton(i);
@@ -1040,6 +1171,7 @@
     p.reached = Math.max(p.reached, Math.min(S.pi + 1, S.story.pages.length - 1));
     if (S.pi === S.story.pages.length - 1) p.done = true;
     setProg(S.story.id, p);
+    saveKinds();
     if (!persisted) askPersist();
   }
 
@@ -1275,6 +1407,7 @@
       case 'check': check(); break;
       case 'reveal': check(true); break;
       case 'self': S.self[i] = true; record(); renderPage(true); break;
+      case 'echo': lightEcho(i); break;
       case 'retry': openPage(S.si, S.pi, { daily: S.daily === null ? undefined : S.daily, story: S.story.made ? S.story : undefined }); break;
       case 'next':
         if (S.daily !== null || S.story.made) renderHome();
@@ -1296,7 +1429,7 @@
       }
       case 'fulltext': renderFull(Number(el.dataset.s)); break;
       case 'reset':
-        if (confirm('すべての記録を消しますか？')) { saveAll({}); renderHome(); }
+        if (confirm('すべての記録を消しますか？')) { saveAll({}); storageSet(KINDS_KEY, '{}'); renderHome(); }
         break;
       case 'export': openExport(); break;
       case 'import': openImport(); break;
@@ -1467,6 +1600,11 @@
     const before = countPlayed(loadAll());
     const merged = mergeProgress(loadAll(), d.progress);
     saveAll(merged);
+    if (d.kinds && typeof d.kinds === 'object') {
+      // 読みの地図は、今の端末に無いページの分だけ足す（今の端末の記録を優先）
+      const k = Object.assign({}, d.kinds, loadKinds());
+      storageSet(KINDS_KEY, JSON.stringify(k));
+    }
     if (d.dir === 'v' || d.dir === 'h') {
       dir = d.dir;
       storageSet(DIR_KEY, dir);
