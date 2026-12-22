@@ -22,6 +22,9 @@
     STORIES.unshift({
       id: 'hyakuwa',
       title: 'ひとページ文庫',
+      titleEn: 'One-Page Stories',
+      introEn: 'Stories that fit on one page, from easy to hard. Finish 3 stories at a level to open the next one.',
+      introOpenEn: 'Stories that fit on one page. All levels are open, so start anywhere.',
       daily: pg => pg.level === 3 || pg.level === 4, // 今日の一話に出す話
       intro: '1ページで終わる短い話。やさしい話から順に並んでいます。同じ難易度を3話こなすと、次の難易度が開きます。',
       introOpen: '1ページで終わる短い話。ロックを外しているので、どの難易度からでも読めます。',
@@ -40,6 +43,8 @@
     STORIES.splice(SHORTS.length ? 1 : 0, 0, {
       id: 'meisaku',
       title: '名作の一節',
+      titleEn: 'Passages from the Classics',
+      introEn: 'Passages from famous Japanese works in the public domain (from Aozora Bunko). Pick from 4 choices. The blanks are chosen automatically, so a few may feel odd.',
       intro: '青空文庫の名作（著作権の切れた作品）から取った一節です。4つの中から選びます。伏字の場所は道具が自動で選んでいるので、ときどき不自然なところがあります。',
       collection: true,
       pages,
@@ -71,15 +76,24 @@
   const savePrefs = () => storageSet(PREFS_KEY, JSON.stringify(prefs));
   // ?lang=en で開いたとき（英語の入口ページから）：画面を英語に、横書き、ふりがなをすべてに
   {
-    const q = new URLSearchParams(location.search).get('lang');
+    const params = new URLSearchParams(location.search);
+    const q = params.get('lang');
     if ((q === 'en' || q === 'ja') && q !== prefs.lang) {
       prefs.lang = q;
       if (q === 'en') { prefs.furi = 'all'; dir = 'h'; try { localStorage.setItem('fuseji-bunko-dir', 'h'); } catch (e) { /* 保存できなくても遊べる */ } }
       savePrefs();
     }
+    // 一度使ったらアドレスから外す（残すと、設定で日本語に戻しても、読み込み直すたびに英語になる）
+    if (q !== null) {
+      params.delete('lang');
+      const rest = params.toString();
+      try { history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* 変えられなくても遊べる */ }
+    }
   }
   const en = () => prefs.lang === 'en';
   const tr = (ja, eng) => en() ? eng : ja;
+  const stTitle = st => en() && st.titleEn ? st.titleEn : st.title;
+  const stIntro = st => (prefs.unlockAll && tr(st.introOpen, st.introOpenEn)) || tr(st.intro, st.introEn) || st.intro || '';
   const lvName = l => en() ? l.en : l.name;
   const lvDesc = l => en() ? l.enDesc : l.desc;
   const ENTRIES = {
@@ -102,8 +116,19 @@
     furiLoading = true;
     const sc = document.createElement('script');
     sc.src = 'furigana.js';
-    sc.onload = () => { if (S && furiOn(S.page)) renderPage(true); };
+    sc.onload = showFurigana;
+    sc.onerror = () => { furiLoading = false; sc.remove(); }; // 次に描き直すとき、もう一度取りに行く
     document.head.appendChild(sc);
+  }
+  // 届いたふりがなを付ける。本文の中で書いている途中なら、書き終わるまで待つ（描き直すと入力が途切れる）
+  function showFurigana() {
+    if (!S || S.furiShown || !furiOn(S.page)) return;
+    const a = document.activeElement;
+    if (a && app.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) {
+      a.addEventListener('blur', () => setTimeout(showFurigana, 500), { once: true });
+      return;
+    }
+    renderPage(true);
   }
   const rubyHtml = s => esc(s).replace(/｛([^｜｝]+)｜([^｝]+)｝/g, '<ruby>$1<rt>$2</rt></ruby>');
   // 漢字の目安：そのページの漢字のうち、いちばん後で習う学年と、いちばん難しい旧 JLPT の級
@@ -138,7 +163,7 @@
 
   // ---- 記録の書き出し・読み込み ----
   // ホーム画面のアイコンを入れ替えたり端末を替えたりしても、記録を持ち運べるようにする。
-  // 記録（STORE_KEY）と文字の向き（DIR_KEY）を JSON にして、「FUSEJI1:」付きの文字列（base64）にする
+  // 記録（STORE_KEY）・読みの地図・今日の一話の結果・文字の向き（DIR_KEY）を JSON にして、「FUSEJI1:」付きの文字列（base64）にする
   const EXPORTED_KEY = 'fuseji-bunko-exported'; // 最後に書き出した日
   const LASTLV_KEY = 'fuseji-bunko-lastlv'; // 短編集で最後に開いた話の難易度（目次でその難易度を開いておく）
   const LAST_KEY = 'fuseji-bunko-last'; // 最後に開いた物語と難易度 { id, lv }（目次ではそこだけを開いておく）
@@ -151,10 +176,11 @@
   function saveLast(id, lv) { storageSet(LAST_KEY, JSON.stringify({ id, lv })); }
   const CODE_HEAD = 'FUSEJI1:';
   function storageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function storageRemove(k) { try { localStorage.removeItem(k); } catch (e) { /* 使えなくても遊べる */ } }
   function storageSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
 
   function exportCode() {
-    const json = JSON.stringify({ app: 'fuseji-bunko', v: 1, at: new Date().toISOString(), progress: loadAll(), kinds: loadKinds(), dir });
+    const json = JSON.stringify({ app: 'fuseji-bunko', v: 1, at: new Date().toISOString(), progress: loadAll(), kinds: loadKinds(), daily: loadDaily(), dir });
     const bytes = new TextEncoder().encode(json);
     let bin = '';
     bytes.forEach(b => { bin += String.fromCharCode(b); });
@@ -172,15 +198,45 @@
     } catch (e) { return null; }
   }
   // 今の記録と合わせる：どこまで進んだかと点数は、高いほうを残す
+  // 読み込む文字列はこわれていることもあるので、知っている物語・ページだけを、ありうる点の範囲に収めて入れる
+  const clamp = (v, max) => Math.min(max, Math.max(0, Number(v) || 0));
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   function mergeProgress(cur, inc) {
-    for (const [id, b] of Object.entries(inc)) {
-      if (!b || typeof b !== 'object') continue;
-      const a = cur[id] || { reached: 0, best: {} };
-      a.reached = Math.max(Number(a.reached) || 0, Number(b.reached) || 0);
+    for (const st of STORIES) {
+      const b = inc[st.id];
+      if (!isObj(b)) continue;
+      const a = cur[st.id] || { reached: 0, best: {} };
+      const end = st.pages.length - 1;
+      a.reached = Math.floor(Math.max(clamp(a.reached, end), clamp(b.reached, end)));
       a.best = a.best || {};
-      for (const [k, v] of Object.entries(b.best || {})) a.best[k] = Math.max(Number(a.best[k]) || 0, Number(v) || 0);
+      for (const [k, v] of Object.entries(isObj(b.best) ? b.best : {})) {
+        if (/^\d+$/.test(k) && Number(k) <= end && Number.isFinite(v)) a.best[Number(k)] = Math.max(clamp(a.best[Number(k)], GREAT_POINT), clamp(v, GREAT_POINT));
+      }
       if (b.done) a.done = true;
-      cur[id] = a;
+      cur[st.id] = a;
+    }
+    return cur;
+  }
+  // 読みの地図：今の端末に無いページの分だけ足す（今の端末の記録を優先）
+  function mergeKinds(cur, inc) {
+    for (const st of STORIES) {
+      (NOTES[st.id] || []).forEach((n, pi) => {
+        const key = `${st.id}/${pi}`;
+        const r = isObj(inc) && inc[key];
+        if (cur[key] || !n || !n.kinds || !Array.isArray(r) || r.length !== n.kinds.length || !r.every(Number.isFinite)) return;
+        cur[key] = r.map(v => clamp(v, 1));
+      });
+    }
+    return cur;
+  }
+  // 今日の一話：今の端末に無い日の分だけ足す
+  function mergeDaily(cur, inc) {
+    for (const [k, r] of Object.entries(isObj(inc) ? inc : {})) {
+      const d = Number(k);
+      if (!/^\d+$/.test(k) || d < FIRST_DAY || d > today() || cur[d] || !isObj(r)) continue;
+      const marks = String(r.marks || '');
+      if (!/^[◎○△×]{1,40}$/.test(marks)) continue;
+      cur[d] = { no: dailyNoOf(d), marks, got: fmt(clamp(r.got, marks.length * GREAT_POINT)), total: marks.length, pick: !!r.pick, tries: clamp(r.tries, 3) };
     }
     return cur;
   }
@@ -203,7 +259,6 @@
     const re = /\[\[([\s\S]+?)\]\]|\[([^\[\]]+?)\]/g;
     let last = 0, m;
     while ((m = re.exec(line))) {
-      if (m.index > last) parts.push({ t: 'text', v: line.slice(last, m.index) });
       let b;
       if (m[1] !== undefined) {
         const [body, good = ''] = m[1].split('^');
@@ -223,7 +278,9 @@
           dummies: dum.split('/').map(s => s.trim()).filter(Boolean),
           goods: good.split('/').map(s => s.trim()).filter(Boolean),
         };
+        if (!b.answers.length) continue; // 答えが空の [ ] は、伏字にせず文字のまま出す（先生の文章に混じることがある）
       }
+      if (m.index > last) parts.push({ t: 'text', v: line.slice(last, m.index) });
       parts.push({ t: 'blank', i: blanks.length });
       blanks.push(b);
       last = re.lastIndex;
@@ -386,8 +443,8 @@
   }
 
   // ---- 縦書き／横書き ----
-  const dirSwitch = () => `<span class="seg" role="group" aria-label="文字の向き"><button class="seg-btn" data-act="dir" data-v="v">縦書き</button><button class="seg-btn" data-act="dir" data-v="h">横書き</button></span>`;
-  const scrollHint = '<p class="scroll-hint" hidden>◀ 左へスクロールすると続きがあります</p>';
+  const dirSwitch = () => `<span class="seg" role="group" aria-label="${tr('文字の向き', 'Text direction')}"><button class="seg-btn" data-act="dir" data-v="v">${tr('縦書き', 'Vertical')}</button><button class="seg-btn" data-act="dir" data-v="h">${tr('横書き', 'Horizontal')}</button></span>`;
+  const scrollHint = () => `<p class="scroll-hint" hidden>${tr('◀ 左へスクロールすると続きがあります', '◀ Scroll left to read on')}</p>`;
 
   function applyDir() {
     document.body.classList.toggle('vertical', dir === 'v');
@@ -530,7 +587,8 @@
   }
   const pageUrl = h => SITE_URL + h;
   function route() {
-    const h = decodeURIComponent(location.hash.slice(1));
+    let h;
+    try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return false; } // こわれたリンクは目次へ
     if (h === 'today') { openDaily(); return true; }
     if (h === 'make') { renderMake(); return true; }
     if (h.startsWith('make=')) return openMadeFromHash(h.slice(5));
@@ -569,7 +627,7 @@
     return JSON.parse(new TextDecoder().decode(raw));
   }
   function madeStory(d, code) {
-    const title = d.t || '先生の問題';
+    const title = d.t || tr('先生の問題', 'Teacher’s puzzle');
     const hash = '#make=' + code;
     return { id: 'made', made: true, title, hash, url: SITE_URL + hash, pages: [{ level: d.m === 'input' ? 3 : 2, title, text: d.x }] };
   }
@@ -581,7 +639,7 @@
       })
       .catch(() => {
         renderHome();
-        openModal('<h3>問題を開けませんでした</h3><p>リンクが途中で切れているかもしれません。最後までコピーしたリンクを、もう一度もらってください。</p><div class="row"><button data-act="modal-close">閉じる</button></div>');
+        openModal(`<h3>${tr('問題を開けませんでした', 'Could not open the puzzle')}</h3><p>${tr('リンクが途中で切れているかもしれません。最後までコピーしたリンクを、もう一度もらってください。', 'The link may be cut off. Ask for the full link again.')}</p><div class="row"><button data-act="modal-close">${tr('閉じる', 'Close')}</button></div>`);
       });
     return true;
   }
@@ -594,26 +652,26 @@
     setHash('#make');
     const d = loadDraft();
     app.innerHTML = `
-      <nav class="bar"><button class="link" data-act="home">← 目次</button><span class="bar-title">先生用：問題を作る</span><span class="bar-page"></span>${dirSwitch()}</nav>
+      <nav class="bar"><button class="link" data-act="home">${tr('← 目次', '← Home')}</button><span class="bar-title">${tr('先生用：問題を作る', 'For teachers: make a puzzle')}</span><span class="bar-page"></span>${dirSwitch()}</nav>
       <section class="make">
-        <p>自分の文章（学級通信、子どもの作文、教材の要約など）を貼ると、伏字の問題になります。作った問題は、リンクと QR で配れます。<br>
-        <span class="muted small">文章はリンクの中に入るだけで、どこにも送られません。人の書いた文章を配るときは、使ってよい範囲か確かめてください。</span></p>
-        <label class="make-l">題名<input id="make-title" value="${esc(d.t || '')}" maxlength="40" placeholder="例：秋の遠足"></label>
-        <label class="make-l">文章（${MAKE_MAX}字まで）。<b>[ ]</b> で囲んだところが伏字になります
-          <textarea id="make-text" rows="9" placeholder="文章を貼ってから「自動で伏字を入れる」を押すか、伏字にしたい言葉を [ ] で囲んでください。">${esc(d.x || '')}</textarea></label>
+        <p>${tr('自分の文章（学級通信、子どもの作文、教材の要約など）を貼ると、伏字の問題になります。作った問題は、リンクと QR で配れます。', 'Paste your own Japanese text to turn it into a puzzle with blanks. Share it with a link or a QR code.')}<br>
+        <span class="muted small">${tr('文章はリンクの中に入るだけで、どこにも送られません。人の書いた文章を配るときは、使ってよい範囲か確かめてください。', 'The text is stored only inside the link and is not sent anywhere. If someone else wrote it, check that you may share it.')}</span></p>
+        <label class="make-l">${tr('題名', 'Title')}<input id="make-title" value="${esc(d.t || '')}" maxlength="40" placeholder="${tr('例：秋の遠足', 'e.g. 秋の遠足')}"></label>
+        <label class="make-l">${tr(`文章（${MAKE_MAX}字まで）。<b>[ ]</b> で囲んだところが伏字になります`, `Text (up to ${MAKE_MAX} characters). Words in <b>[ ]</b> become blanks`)}
+          <textarea id="make-text" rows="9" placeholder="${tr('文章を貼ってから「自動で伏字を入れる」を押すか、伏字にしたい言葉を [ ] で囲んでください。', 'Paste your text, then press “Add blanks automatically” or put [ ] around the words to hide.')}">${esc(d.x || '')}</textarea></label>
         <p class="muted small" id="make-count"></p>
-        <div class="row"><button data-act="make-auto">自動で伏字を入れる</button><button data-act="make-clear">伏字をすべて外す</button></div>
-        <fieldset><legend>答え方</legend>
-          <label class="opt-line"><input type="radio" name="make-mode" value="choice" ${d.m !== 'input' ? 'checked' : ''}> 4つから選ぶ（低学年・はじめての人に）</label>
-          <label class="opt-line"><input type="radio" name="make-mode" value="input" ${d.m === 'input' ? 'checked' : ''}> 自分で書く（□で文字数がわかる。読みが同じなら○）</label>
+        <div class="row"><button data-act="make-auto">${tr('自動で伏字を入れる</button>', 'Add blanks automatically</button>')}<button data-act="make-clear">${tr('伏字をすべて外す', 'Remove all blanks')}</button></div>
+        <fieldset>${tr('<legend>答え方</legend>', '<legend>How to answer</legend>')}
+          <label class="opt-line"><input type="radio" name="make-mode" value="choice" ${d.m !== 'input' ? 'checked' : ''}>${tr(' 4つから選ぶ（低学年・はじめての人に）', ' Pick from 4 choices (for beginners)')}</label>
+          <label class="opt-line"><input type="radio" name="make-mode" value="input" ${d.m === 'input' ? 'checked' : ''}>${tr(' 自分で書く（□で文字数がわかる。読みが同じなら○）', ' Type the word (□ shows the length; the same reading counts)')}</label>
         </fieldset>
-        <div class="row"><button class="primary" data-act="make-try">ためしに解く</button><button class="primary" data-act="make-link">配るリンクと QR を作る</button></div>
+        <div class="row"><button class="primary" data-act="make-try"${tr('>ためしに解く<', '>Try it<')}/button><button class="primary" data-act="make-link"${tr('>配るリンクと QR を作る<', '>Make a link and QR code<')}/button></div>
         <p class="modal-msg" id="make-msg"></p>
-        <details class="make-help"><summary>うまく作るこつ</summary><ul>
-          <li>伏字は3〜6か所くらい。前後を読めば決まる言葉を選ぶと、良い問題になります。</li>
-          <li>同じ言葉がほかのところにも出てくると、手がかりになります（自動のときは、2回目に出たほうを伏字にします）。</li>
-          <li>「書く」にするとき、別の書き方も正解にしたい言葉は <code>[引っ越し/ひっこし]</code> のように / で並べます。</li>
-          <li>QR は、短い文章ほど読み取りやすくなります（300字くらいまでがおすすめ）。</li>
+        <details class="make-help">${tr('<summary>うまく作るこつ</summary>', '<summary>Tips</summary>')}<ul>
+          <li>${tr('伏字は3〜6か所くらい。前後を読めば決まる言葉を選ぶと、良い問題になります。', 'Use about 3 to 6 blanks, and choose words that the context makes clear.')}</li>
+          <li>${tr('同じ言葉がほかのところにも出てくると、手がかりになります（自動のときは、2回目に出たほうを伏字にします）。', 'A word that also appears elsewhere gives readers a clue (automatic mode hides its second appearance).')}</li>
+          <li>${tr('「書く」にするとき、別の書き方も正解にしたい言葉は <code>[引っ越し/ひっこし]</code> のように / で並べます。', 'For typed answers, list other accepted spellings with /, as in <code>[引っ越し/ひっこし]</code>.')}</li>
+          <li>${tr('QR は、短い文章ほど読み取りやすくなります（300字くらいまでがおすすめ）。', 'Shorter texts make QR codes that are easier to scan (up to about 300 characters is best).')}</li>
         </ul></details>
       </section>`;
     applyDir();
@@ -632,14 +690,17 @@
     const el = document.getElementById('make-count');
     if (!box || !el) return;
     const len = [...plainOf(box.value)].length;
-    el.textContent = `${len} 字・伏字 ${(box.value.match(/\[[^\[\]]+\]/g) || []).length} か所`;
+    const n = (box.value.match(/\[[^\[\]]+\]/g) || []).length;
+    el.textContent = tr(`${len} 字・伏字 ${n} か所`, `${len} characters, ${n} blanks`);
     el.classList.toggle('bad', len > MAKE_MAX);
   }
   function draftError(d) {
-    if (!d.x.trim()) return '文章を入れてください。';
-    if ([...plainOf(d.x)].length > MAKE_MAX) return `文章が長すぎます（${MAKE_MAX}字まで）。`;
-    if (/\[\[|\]\]/.test(d.x)) return '[[ ]] は使えません。伏字は [ ] で囲んでください。';
-    if (!/\[[^\[\]]+\]/.test(d.x)) return '伏字がありません。「自動で伏字を入れる」を押すか、言葉を [ ] で囲んでください。';
+    if (!d.x.trim()) return tr('文章を入れてください。', 'Please enter some text.');
+    if ([...plainOf(d.x)].length > MAKE_MAX) return tr(`文章が長すぎます（${MAKE_MAX}字まで）。`, `The text is too long (up to ${MAKE_MAX} characters).`);
+    if (/\[\[|\]\]/.test(d.x)) return tr('[[ ]] は使えません。伏字は [ ] で囲んでください。', '[[ ]] cannot be used. Put single [ ] around each word.');
+    if (/\[[^\[\]\n]*\n[^\[\]]*\]/.test(d.x)) return tr('[ ] が改行をまたいでいます。1つの行の中で囲んでください。', 'A [ ] runs over a line break. Keep each one on a single line.');
+    if ((d.x.match(/\[[^\[\]]*\]/g) || []).some(w => !w.slice(1, -1).split(/[|^]/)[0].replace(/\//g, '').trim())) return tr('中身が空の [ ] があります。言葉を入れるか、消してください。', 'There is an empty [ ]. Put a word in it or remove it.');
+    if (!/\[[^\[\]]+\]/.test(d.x)) return tr('伏字がありません。「自動で伏字を入れる」を押すか、言葉を [ ] で囲んでください。', 'There are no blanks. Press “Add blanks automatically” or put [ ] around a word.');
     return '';
   }
   async function makeAction(kind) {
@@ -649,20 +710,21 @@
     const code = await encodeMade(d);
     const story = madeStory(d, code);
     if (kind === 'try') { openPage(-1, 0, { story }); return; }
-    openLinkModal(story.url, '配るリンクと QR');
-    if (story.url.length > QR_MAX) setMsg('link-msg', 'リンクが長すぎて QR にできません。文章を短くしてください（リンクはそのまま使えます）。', true);
+    openLinkModal(story.url, tr('配るリンクと QR', 'Link and QR code to share'));
+    if (story.url.length > QR_MAX) setMsg('link-msg', tr('リンクが長すぎて QR にできません。文章を短くしてください（リンクはそのまま使えます）。', 'The link is too long for a QR code. Shorten the text (the link itself still works).'), true);
   }
 
   // 先生向け：このページのリンクと QR を出す
   function openLinkModal(url, title) {
     openModal(`
       <h3>${esc(title)}</h3>
-      <p class="small">このリンクを開くと、このページから読めます。授業で配るときは QR を映すか印刷してください。</p>
+      <p class="small">${tr('このリンクを開くと、このページから読めます。授業で配るときは QR を映すか印刷してください。', 'This link opens this page directly. In class, show or print the QR code.')}</p>
       <textarea class="code" id="link-text" readonly rows="2">${esc(url)}</textarea>
       <div class="qr">${window.QR ? window.QR.svg(url) : ''}</div>
-      <div class="row"><button class="primary" data-act="link-copy">リンクをコピー</button><button data-act="modal-close">閉じる</button></div>
+      <div class="row"><button class="primary" data-act="link-copy">${tr('リンクをコピー', 'Copy link')}</button><button data-act="modal-close">${tr('閉じる', 'Close')}</button></div>
       <p class="modal-msg" id="link-msg"></p>`);
   }
+  const copyFailed = () => tr('うまくコピーできませんでした。文字を選んだので、長押し（または Ctrl+C）でコピーしてください。', 'Could not copy. The text is selected, so long-press it (or press Ctrl+C) to copy.');
   // 文字をコピーする（新しいやり方 → 古いやり方 → 選んだ状態にして手でコピーしてもらう）
   async function copyFrom(boxId, msgId, okText) {
     const box = document.getElementById(boxId);
@@ -676,7 +738,7 @@
       box.select();
       let ok = false;
       try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
-      setMsg(msgId, ok ? okText : 'うまくコピーできませんでした。文字を選んだので、長押し（または Ctrl+C）でコピーしてください。', !ok);
+      setMsg(msgId, ok ? okText : copyFailed(), !ok);
       return ok;
     }
   }
@@ -706,11 +768,11 @@
         const cont = Math.min(p.reached, st.pages.length - 1);
         return `
         <section class="story">
-          <h2>${esc(st.title)}</h2>
-          <p class="intro">${esc(st.intro || '')}</p>
+          <h2>${esc(stTitle(st))}</h2>
+          <p class="intro">${esc(stIntro(st))}</p>
           <div class="row">
-            <button class="primary" data-act="open" data-s="${si}" data-p="0">はじめから</button>
-            ${p.reached > 0 ? `<button data-act="open" data-s="${si}" data-p="${cont}">つづきから（${cont + 1}ページ目）</button>` : ''}
+            <button class="primary" data-act="open" data-s="${si}" data-p="0">${tr('はじめから', 'Start')}</button>
+            ${p.reached > 0 ? `<button data-act="open" data-s="${si}" data-p="${cont}">${tr(`つづきから（${cont + 1}ページ目）`, `Continue (page ${cont + 1})`)}</button>` : ''}
           </div>
           <details class="lvgroup" ${isLast(st) ? 'open' : ''}>
           <summary><b>${tr('目次', 'Contents')}</b><span class="muted small">${Object.keys(p.best).length} / ${st.pages.length}${tr(' ページ', ' pages')}</span></summary>
@@ -731,22 +793,22 @@
       }).join('')}
       ${renderReadMap()}
       <details class="levels">
-        <summary>難易度のしくみ</summary>
-        <dl>${Object.entries(LEVELS).map(([k, l]) => `<dt><span class="lv-badge lv${k}">Lv.${k}</span> ${esc(l.name)}</dt><dd>${esc(l.desc)}</dd>`).join('')}</dl>
-        <p class="muted">Lv.3 からはヒント（最初の文字）を見られます。使った伏字は半分の点になります。<br>Lv.4 からは答え合わせが3回までできます。1・2回目は合っている伏字だけが開き、ちがうところは ×（おしいときは △）の印だけが付きます。3回目で答えがすべて出ます。2回目で合うと半分、3回目で合うと4分の1の点です。<br>書く問題には、ふつうの正解のほかに「良い表現」が用意されていることがあります。あまり出てこない味わいのある言葉で答えると、1点ではなく1.5点になります。<br>文を書く問題は、大事な言葉が入っているかで判定します。判定がきびしすぎると思ったら「この答えでも合っている」で○にできます。</p>
+        <summary>${tr('難易度のしくみ', 'How the levels work')}</summary>
+        <dl>${Object.entries(LEVELS).map(([k, l]) => `<dt><span class="lv-badge lv${k}">Lv.${k}</span> ${esc(lvName(l))}</dt><dd>${esc(lvDesc(l))}</dd>`).join('')}</dl>
+        <p class="muted">${tr('Lv.3 からはヒント（最初の文字）を見られます。使った伏字は半分の点になります。<br>Lv.4 からは答え合わせが3回までできます。1・2回目は合っている伏字だけが開き、ちがうところは ×（おしいときは △）の印だけが付きます。3回目で答えがすべて出ます。2回目で合うと半分、3回目で合うと4分の1の点です。<br>書く問題には、ふつうの正解のほかに「良い表現」が用意されていることがあります。あまり出てこない味わいのある言葉で答えると、1点ではなく1.5点になります。<br>文を書く問題は、大事な言葉が入っているかで判定します。判定がきびしすぎると思ったら「この答えでも合っている」で○にできます。', 'From Lv.3 you can see a hint (the first character). A blank where you used it earns half the points.<br>From Lv.4 you can check your answers up to 3 times. The first two checks reveal only the correct blanks; the others are just marked × (or △ if close). The third check shows every answer. Correct on the 2nd try earns half, on the 3rd try a quarter.<br>Some blanks you write yourself also have “especially good” answers. If you use one of these less common, expressive words, you get 1.5 points instead of 1.<br>Whole sentences are judged by whether the key words are there. If you think the result is too strict, press “My answer is also right”.')}</p>
       </details>
       <p class="foot">
-        <button class="link" data-act="make">先生用：自分の文章で問題を作る</button>
-        <a class="link" href="teachers.html">親・先生の方へ</a>
+        <button class="link" data-act="make">${tr('先生用：自分の文章で問題を作る', 'For teachers: make a puzzle from your own text')}</button>
+        <a class="link" href="teachers.html">${tr('親・先生の方へ', 'For parents and teachers (Japanese)')}</a>
         <a class="link" href="en.html">English</a>
       </p>
       <p class="foot">
-        <button class="link" data-act="export">記録を書き出す</button>
-        <button class="link" data-act="import">記録を読み込む</button>
-        <button class="link" data-act="reset">記録を消す</button>
+        <button class="link" data-act="export">${tr('記録を書き出す', 'Export progress')}</button>
+        <button class="link" data-act="import">${tr('記録を読み込む', 'Import progress')}</button>
+        <button class="link" data-act="reset">${tr('記録を消す', 'Delete progress')}</button>
       </p>
       <p class="foot small muted">${lastExportNote()}</p>
-      <p class="foot credit">漢字の読み：<a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a>（EDRDG, CC BY-SA 4.0）</p>
+      <p class="foot credit">${tr('漢字の読み：', 'Kanji readings: ')}<a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project" target="_blank" rel="noopener">KANJIDIC2</a>（EDRDG, CC BY-SA 4.0）</p>
       <p class="foot credit">© 2026 tenfivetwo${tr('（プログラムと物語。全権利留保。漢字の読み・名作の本文・QR の部品は、それぞれの作者と条件に従います）', ' (code and stories, all rights reserved; the kanji data, the famous passages and the QR library follow their own authors’ terms)')}</p>`;
     applyDir();
     window.scrollTo(0, 0);
@@ -838,8 +900,8 @@
       : last && openLvs.includes(last.lv) ? last.lv : openLvs[openLvs.length - 1];
     return `
       <section class="story">
-        <h2>${esc(st.title)}</h2>
-        <p class="intro">${esc(prefs.unlockAll && st.introOpen ? st.introOpen : st.intro || '')}</p>
+        <h2>${esc(stTitle(st))}</h2>
+        <p class="intro">${esc(stIntro(st))}</p>
         <div class="row">
           ${!anyPlayed ? `<button class="primary" data-act="open" data-s="${si}" data-p="${st.order[0]}">${tr('第1話から', 'Start')}</button>`
             : unread >= 0 ? `<button class="primary" data-act="open" data-s="${si}" data-p="${unread}">${tr(`つづきから（第${storyNo(st, unread)}話）`, `Continue (#${storyNo(st, unread)})`)}</button>` : ''}
@@ -890,7 +952,7 @@
     S = {
       si, pi, story, page, blanks, paras, paraOf, dialog: touchUI(),
       daily: opt.daily === undefined ? null : opt.daily,
-      lv: pick ? { ...baseLv, mode: 'choice', desc: '候補から選びます（設定で「書かずに選ぶ」にしています）' } : baseLv,
+      lv: pick ? { ...baseLv, mode: 'choice', desc: '候補から選びます（設定で「書かずに選ぶ」にしています）', enDesc: 'Pick from choices (turned on in Settings)' } : baseLv,
       pick,
       values: blanks.map(() => ''),
       hinted: blanks.map(() => false),
@@ -914,13 +976,14 @@
     const old = app.querySelector('.paper');
     const pos = keep && old ? { y: window.scrollY, left: old.scrollLeft, top: old.scrollTop } : null;
     const { story, page, pi, lv } = S;
-    const prev = story.pages[pi - 1];
+    // 短編集は目次の並び順で1つ前の話と比べる（しまってある番号の順とはちがう）。今日の一話は並び順で読まないので出さない
+    const prev = S.daily !== null ? null : story.collection ? story.pages[story.order[story.order.indexOf(pi) - 1]] : story.pages[pi - 1];
     const levelUp = prev && page.level > prev.level && !S.checked;
     app.innerHTML = `
       <nav class="bar">
         <button class="link" data-act="home">${tr('← 目次', '← Home')}</button>
-        <span class="bar-title">${esc(story.title)}</span>
-        <span class="bar-page">${S.daily !== null ? `今日の一話 #${dailyNoOf(S.daily)}` : story.made ? '先生の問題' : story.collection ? `第${storyNo(story, pi)}話` : `${pi + 1} / ${story.pages.length}`}</span>
+        <span class="bar-title">${esc(stTitle(story))}</span>
+        <span class="bar-page">${S.daily !== null ? tr(`今日の一話 #${dailyNoOf(S.daily)}`, `Today #${dailyNoOf(S.daily)}`) : story.made ? tr('先生の問題', 'Teacher’s puzzle') : story.collection ? tr(`第${storyNo(story, pi)}話`, `Story ${storyNo(story, pi)}`) : `${pi + 1} / ${story.pages.length}`}</span>
         ${dirSwitch()}
       </nav>
       ${levelUp ? `<div class="levelup">${tr('難易度アップ！', 'Level up!')}　<b>Lv.${page.level} ${esc(lvName(lv))}</b><br>${esc(lvDesc(lv))}</div>` : ''}
@@ -932,8 +995,8 @@
         <h2>${esc(page.title)}</h2>
         ${parasForView().map(p => `<p class="${p.letter ? 'letter' : ''}">${p.parts.map(renderPart).join('')}</p>`).join('')}
       </article>
-      ${page.credit ? `<p class="credit-line">出典：${esc(page.credit)}</p>` : ''}
-      ${scrollHint}
+      ${page.credit ? `<p class="credit-line">${tr('出典：', 'Source: ')}${esc(page.credit)}</p>` : ''}
+      ${scrollHint()}
       ${renderNotes()}
       ${renderHints()}
       ${renderFooter()}`;
@@ -951,6 +1014,7 @@
   function parasForView() {
     if (S.story.made || !furiOn(S.page)) return S.paras;
     if (!window.FURIGANA) { ensureFurigana(); return S.paras; }
+    S.furiShown = true;
     const t = window.FURIGANA[S.page.title];
     return t ? parsePage(t).paras : S.paras;
   }
@@ -963,12 +1027,12 @@
       return `<span class="blank ${missCls(i)}">${lead(i)}<input data-i="${i}" value="${esc(S.values[i])}" style="inline-size:8em" autocomplete="off" enterkeyhint="next"></span>`;
     }
     if (b.kind === 'sentence') {
-      return `<span class="sent ${missCls(i)}">${lead(i)}<textarea data-i="${i}" rows="2" placeholder="ここに入る言葉や文を書く">${esc(S.values[i])}</textarea></span>`;
+      return `<span class="sent ${missCls(i)}">${lead(i)}<textarea data-i="${i}" rows="2" placeholder="${tr('ここに入る言葉や文を書く', 'Write what fits here')}">${esc(S.values[i])}</textarea></span>`;
     }
     if (S.lv.mode === 'choice') {
       const v = S.values[i];
       const len = Math.max(...S.choices[i].map(o => [...o].length));
-      return `<button class="blank choice ${v ? 'filled' : ''}" data-act="choose" data-i="${i}" style="inline-size:${len + 2.2}em"><span class="num">${num(i)}</span><span class="val">${v ? esc(v) : '？'}</span></button>`;
+      return `<button class="blank choice ${v ? 'filled' : ''} ${missCls(i)}" data-act="choose" data-i="${i}" style="inline-size:${len + (missed(i) ? 3.6 : 2.2)}em">${lead(i)}<span class="val">${v ? esc(v) : '？'}</span></button>`;
     }
     return `<span class="blank ${missCls(i)}">${lead(i)}<input data-i="${i}" value="${esc(S.values[i])}" placeholder="${placeholderOf(i)}" style="inline-size:${fieldWidth(i)}em" autocomplete="off" enterkeyhint="next"></span>`;
   }
@@ -978,8 +1042,8 @@
   const missCls = i => missed(i) ? 'missed' : '';
   function lead(i) {
     const mark = !missed(i) ? '' : S.missed[i] > 0
-      ? '<span class="miss part" title="おしい">△</span>'
-      : '<span class="miss" title="ちがう">×</span>';
+      ? `<span class="miss part" title="${tr('おしい', 'Close')}">△</span>`
+      : `<span class="miss" title="${tr('ちがう', 'Not right')}">×</span>`;
     return `<span class="num">${num(i)}</span>${mark}`;
   }
   const maxTries = () => (S.page.level >= 4 ? 3 : 1);
@@ -1000,7 +1064,7 @@
     const v = S.values[i];
     if (v) return esc(v);
     const b = S.blanks[i];
-    if (b.kind === 'sentence' && !isPhrase(b)) return '<span class="ph">押して書く</span>';
+    if (b.kind === 'sentence' && !isPhrase(b)) return `<span class="ph">${tr('押して書く', 'Tap to write')}</span>`;
     return `<span class="ph">${placeholderOf(i) || '　'}</span>`;
   }
   function renderEditButton(i) {
@@ -1031,7 +1095,8 @@
   // 良い表現なら1.5点。2回目で合えば半分、3回目は4分の1。ヒントを使えばさらに半分
   const GREAT_POINT = 1.5;
   const GREAT_WORDS = ['素晴らしい！', '見事な表現！', '味わい深い！', 'うまい！', 'きらりと光る！'];
-  const greatBadge = i => S.great[i] ? `<span class="great">${GREAT_WORDS[i % GREAT_WORDS.length]}</span>` : '';
+  const GREAT_WORDS_EN = ['Brilliant!', 'Beautifully put!', 'Expressive!', 'Nice word!', 'Sparkling!'];
+  const greatBadge = i => S.great[i] ? `<span class="great">${tr(GREAT_WORDS, GREAT_WORDS_EN)[i % GREAT_WORDS.length]}</span>` : '';
   const TRY_RATE = [1, 0.5, 0.25];
   const tryRate = i => TRY_RATE[Math.min(S.gotAt[i], TRY_RATE.length) - 1];
   function scoreOf(i) {
@@ -1096,10 +1161,10 @@
     if (S.daily !== null || S.story.made) return tr('目次へ', 'Home');
     if (S.story.collection) {
       if (nextOpen(S.story, S.pi) < 0) return tr('目次へ', 'Home');
-      return dir === 'v' ? '← 次の話へ' : tr('次の話へ →', 'Next story →');
+      return dir === 'v' ? tr('← 次の話へ', '← Next story') : tr('次の話へ →', 'Next story →');
     }
-    if (last) return 'おわりへ';
-    return dir === 'v' ? '← 次のページへ' : '次のページへ →';
+    if (last) return tr('おわりへ', 'Finish');
+    return dir === 'v' ? tr('← 次のページへ', '← Next page') : tr('次のページへ →', 'Next page →');
   }
   const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 
@@ -1121,11 +1186,11 @@
     const same = norm(v) === norm(b.model);
     const negNote = S.neg[i] && !ok ? `<span class="muted small neg-note">${tr('（打ち消しになっていて、意味が反対かもしれません）', ' (negated: the meaning may be the opposite)')}</span>` : '';
     if (isPhrase(b)) {
-      return `<span class="phr-res ${cls}"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${v ? esc(v) : '（空欄）'}${greatBadge(i)}${hintNote}${negNote}${S.self[i] ? '<span class="muted small">（自分で○）</span>' : ''}${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}</span>${selfBtn}`;
+      return `<span class="phr-res ${cls}"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${v ? esc(v) : tr('（空欄）', '(blank)')}${greatBadge(i)}${hintNote}${negNote}${S.self[i] ? `<span class="muted small">${tr('（自分で○）', '(marked right by you)')}</span>` : ''}${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}</span>${selfBtn}`;
     }
     return `<span class="sent-res ${cls}">
-      <span class="sent-head"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${greatBadge(i)}${hintNote}${negNote}${S.self[i] ? '<span class="muted small">（自分で○にした）</span>' : ''}</span>
-      <span class="yours">${v ? esc(v) : '（空欄）'}</span>
+      <span class="sent-head"><span class="num">${num(i)}</span><span class="mark">${mark}</span>${greatBadge(i)}${hintNote}${negNote}${S.self[i] ? `<span class="muted small">${tr('（自分で○にした）', '(marked right by you)')}</span>` : ''}</span>
+      <span class="yours">${v ? esc(v) : tr('（空欄）', '(blank)')}</span>
       ${same ? '' : `<span class="model">${tr('見本：', 'Model: ')}${esc(b.model)}</span>`}
       ${selfBtn}
     </span>`;
@@ -1234,17 +1299,18 @@
     const list = writable();
     const k = list.indexOf(i);
     const prev = list[k - 1], next = list[k + 1];
-    const prevBtn = `<button data-act="ed-go" data-i="${prev}" ${prev === undefined ? 'disabled' : ''}>${dir === 'v' ? '前の伏字 →' : '← 前の伏字'}</button>`;
+    const prevBtn = `<button data-act="ed-go" data-i="${prev}" ${prev === undefined ? 'disabled' : ''}>${dir === 'v' ? tr('前の伏字 →', 'Previous →') : tr('← 前の伏字', '← Previous')}</button>`;
     const nextBtn = next === undefined
-      ? '<button class="primary" data-act="ed-close">決定</button>'
-      : `<button class="primary" data-act="ed-go" data-i="${next}">${dir === 'v' ? '← 次の伏字' : '次の伏字 →'}</button>`;
-    const what = b.kind === 'word' ? '言葉' : multi ? '文' : '言葉のかたまり';
-    editor.innerHTML = `<div class="ed-panel" role="dialog" aria-label="${num(i)} に入る${what}">
-      <div class="ed-head"><span>${num(i)} に入る${what}</span><button class="link" data-act="ed-close">閉じる</button></div>
+      ? `<button class="primary" data-act="ed-close">${tr('決定', 'Done')}</button>`
+      : `<button class="primary" data-act="ed-go" data-i="${next}">${dir === 'v' ? tr('← 次の伏字', '← Next') : tr('次の伏字 →', 'Next →')}</button>`;
+    const what = b.kind === 'word' ? tr('言葉', 'word') : multi ? tr('文', 'sentence') : tr('言葉のかたまり', 'phrase');
+    const label = tr(`${num(i)} に入る${what}`, `${num(i)} Write the ${what}`);
+    editor.innerHTML = `<div class="ed-panel" role="dialog" aria-label="${label}">
+      <div class="ed-head"><span>${label}</span><button class="link" data-act="ed-close">${tr('閉じる', 'Close')}</button></div>
       <div class="ed-ctx">${renderContext(i)}</div>
-      ${S.hinted[i] ? `<div class="ed-hint">ヒント：最初は「${esc(hintText(b))}」</div>` : ''}
+      ${S.hinted[i] ? `<div class="ed-hint">${tr('ヒント：最初は', 'Hint: starts with ')}「${esc(hintText(b))}」</div>` : ''}
       ${multi
-        ? `<textarea id="ed-input" rows="3" placeholder="ここに入る文を書く">${esc(S.values[i])}</textarea>`
+        ? `<textarea id="ed-input" rows="3" placeholder="${tr('ここに入る文を書く', 'Write the sentence that fits here')}">${esc(S.values[i])}</textarea>`
         : `<input id="ed-input" value="${esc(S.values[i])}" placeholder="${placeholderOf(i)}" autocomplete="off" enterkeyhint="${next === undefined ? 'done' : 'next'}">`}
       <div class="row center ed-nav">${dir === 'v' ? nextBtn + prevBtn : prevBtn + nextBtn}</div>
     </div>`;
@@ -1300,16 +1366,16 @@
     closeSheet();
     const pg = S.story.pages[at];
     // 縦書きは右から左へ読み進むので、「次」を左・「前」を右に置く
-    const prevBtn = `<button data-act="reader-go" data-p="${at - 1}" ${at === 0 ? 'disabled' : ''}>${dir === 'v' ? '前のページ →' : '← 前のページ'}</button>`;
-    const nextBtn = `<button data-act="reader-go" data-p="${at + 1}" ${at + 1 >= S.pi ? 'disabled' : ''}>${dir === 'v' ? '← 次のページ' : '次のページ →'}</button>`;
+    const prevBtn = `<button data-act="reader-go" data-p="${at - 1}" ${at === 0 ? 'disabled' : ''}>${dir === 'v' ? tr('前のページ →', 'Previous →') : tr('← 前のページ', '← Previous')}</button>`;
+    const nextBtn = `<button data-act="reader-go" data-p="${at + 1}" ${at + 1 >= S.pi ? 'disabled' : ''}>${dir === 'v' ? tr('← 次のページ', '← Next') : tr('次のページ →', 'Next →')}</button>`;
     reader.innerHTML = `<div class="reader-inner">
       <div class="reader-bar">
-        <span class="reader-title">読み返し　<span class="muted">${at + 1}ページ目</span></span>
-        <button class="primary" data-act="reader-close">${S.pi + 1}ページ目に戻る</button>
+        <span class="reader-title">${tr('読み返し', 'Reread')}　<span class="muted">${tr(`${at + 1}ページ目`, `page ${at + 1}`)}</span></span>
+        <button class="primary" data-act="reader-close">${tr(`${S.pi + 1}ページ目に戻る`, `Back to page ${S.pi + 1}`)}</button>
       </div>
-      <p class="muted small reader-note">伏字には正解を入れてあります（色のついた部分）。</p>
+      <p class="muted small reader-note">${tr('伏字には正解を入れてあります（色のついた部分）。', 'The blanks are filled in with the answers (the colored parts).')}</p>
       <article class="paper">${filledPage(pg)}</article>
-      ${scrollHint}
+      ${scrollHint()}
       <div class="row center reader-nav">${dir === 'v' ? nextBtn + prevBtn : prevBtn + nextBtn}</div>
     </div>`;
     reader.hidden = false;
@@ -1332,14 +1398,14 @@
     const ratios = st.pages.map((_, pi) => p.best[pi] || 0);
     const avg = ratios.reduce((a, b) => a + b, 0) / ratios.length;
     app.innerHTML = `
-      <nav class="bar"><button class="link" data-act="home">← 目次</button><span class="bar-title">${esc(st.title)}</span><span class="bar-page">おわり</span>${dirSwitch()}</nav>
+      <nav class="bar"><button class="link" data-act="home">${tr('← 目次', '← Home')}</button><span class="bar-title">${esc(st.title)}</span><span class="bar-page">${tr('おわり', 'The end')}</span>${dirSwitch()}</nav>
       <div class="end">
-        <h2>読了</h2>
+        <h2>${tr('読了', 'Finished')}</h2>
         <div class="score-star">${stars(avg)}</div>
-        <p>全ページの最高記録の平均：<b>${Math.round(avg * 100)}点</b></p>
+        <p>${tr('全ページの最高記録の平均：', 'Average of your best scores: ')}<b>${Math.round(avg * 100)}${tr('点', ' / 100')}</b></p>
         <div class="row center">
-          <button class="primary" data-act="fulltext" data-s="${si}">伏字なしで通して読む</button>
-          <button data-act="home">目次へ</button>
+          <button class="primary" data-act="fulltext" data-s="${si}">${tr('伏字なしで通して読む', 'Read the whole story without blanks')}</button>
+          <button data-act="home">${tr('目次へ', 'Home')}</button>
         </div>
       </div>`;
     applyDir();
@@ -1358,10 +1424,10 @@
     const st = STORIES[si];
     const body = st.pages.map(filledPage).join('<hr>');
     app.innerHTML = `
-      <nav class="bar"><button class="link" data-act="home">← 目次</button><span class="bar-title">${esc(st.title)}</span><span class="bar-page">全文</span>${dirSwitch()}</nav>
+      <nav class="bar"><button class="link" data-act="home">${tr('← 目次', '← Home')}</button><span class="bar-title">${esc(st.title)}</span><span class="bar-page">${tr('全文', 'Full text')}</span>${dirSwitch()}</nav>
       <article class="paper">${body}</article>
-      ${scrollHint}
-      <div class="actions"><button data-act="home">目次へ</button></div>`;
+      ${scrollHint()}
+      <div class="actions"><button data-act="home">${tr('目次へ', 'Home')}</button></div>`;
     applyDir();
     window.scrollTo(0, 0);
   }
@@ -1429,7 +1495,12 @@
       }
       case 'fulltext': renderFull(Number(el.dataset.s)); break;
       case 'reset':
-        if (confirm('すべての記録を消しますか？')) { saveAll({}); storageSet(KINDS_KEY, '{}'); renderHome(); }
+        if (confirm(tr('すべての記録を消しますか？\n（読んだ話と点数・読みの地図・今日の一話の結果と連続日数。設定は残ります。元には戻せません）',
+          'Delete all your progress?\n(Stories read, scores, reading map, daily results and streak. Settings are kept. This cannot be undone.)'))) {
+          saveAll({});
+          [KINDS_KEY, DAILY_KEY, LAST_KEY, LASTLV_KEY].forEach(storageRemove);
+          renderHome();
+        }
         break;
       case 'export': openExport(); break;
       case 'import': openImport(); break;
@@ -1441,17 +1512,17 @@
       case 'entry-change': prefs.entry = ''; savePrefs(); renderHome(); break;
       case 'settings': openSettings(); break;
       case 'daily': openDaily(); break;
-      case 'daily-share': openModal(`<h3>今日の一話の結果</h3>${renderShare(today())}<div class="row"><button data-act="modal-close">閉じる</button></div>`); break;
-      case 'share-copy': copyFrom('share-text', 'share-msg', 'コピーしました。SNS などに貼って共有してください。'); break;
+      case 'daily-share': openModal(`<h3>${tr('今日の一話の結果', 'Today’s result')}</h3>${renderShare(today())}<div class="row"><button data-act="modal-close">${tr('閉じる', 'Close')}</button></div>`); break;
+      case 'share-copy': copyFrom('share-text', 'share-msg', tr('コピーしました。SNS などに貼って共有してください。', 'Copied. Paste it anywhere to share.')); break;
       case 'share': {
         const box = document.getElementById('share-text');
         if (box && navigator.share) navigator.share({ text: box.value }).catch(() => { /* 取りやめたときは何もしない */ });
         break;
       }
       case 'page-link':
-        openLinkModal(S.story.made ? S.story.url : pageUrl(S.daily !== null ? pageHash(S.si, S.pi) : pageHash(S.si, S.pi)), `「${S.page.title}」のリンク`);
+        openLinkModal(S.story.made ? S.story.url : pageUrl(S.daily !== null ? pageHash(S.si, S.pi) : pageHash(S.si, S.pi)), tr(`「${S.page.title}」のリンク`, `Link to “${S.page.title}”`));
         break;
-      case 'link-copy': copyFrom('link-text', 'link-msg', 'コピーしました。'); break;
+      case 'link-copy': copyFrom('link-text', 'link-msg', tr('コピーしました。', 'Copied.')); break;
       case 'make': renderMake(); break;
       case 'make-auto': {
         const box = document.getElementById('make-text');
@@ -1459,7 +1530,7 @@
         box.value = window.AutoBlank.apply(plainOf(box.value));
         makeDraft();
         updateMakeCount();
-        setMsg('make-msg', '伏字を入れました。[ ] を足したり外したりして直せます。');
+        setMsg('make-msg', tr('伏字を入れました。[ ] を足したり外したりして直せます。', 'Blanks added. Add or remove [ ] to adjust them.'));
         break;
       }
       case 'make-clear': {
@@ -1492,9 +1563,9 @@
   const modal = document.getElementById('modal');
   function lastExportNote() {
     const at = storageGet(EXPORTED_KEY);
-    if (!at) return 'まだ記録を書き出していません。ホーム画面のアイコンを入れ替える前や、端末を替える前に書き出しておくと安心です。';
+    if (!at) return tr('まだ記録を書き出していません。ホーム画面のアイコンを入れ替える前や、端末を替える前に書き出しておくと安心です。', 'You have not exported your progress yet. Export it before you replace the home screen icon or change devices.');
     const d = new Date(at);
-    return `最後に記録を書き出した日：${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    return tr(`最後に記録を書き出した日：${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`, `Last export: ${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
   }
   function openModal(html) {
     closeSheet();
@@ -1521,38 +1592,21 @@
     const code = exportCode();
     const n = countPlayed(loadAll());
     openModal(`
-      <h3>記録を書き出す</h3>
-      <p>下の文字列が、いまの記録（${n}ページ・話ぶん）です。メモなどに貼るか、ファイルに保存して取っておいてください。<br>
-      新しいアイコンや別の端末で「記録を読み込む」に入れると、元に戻せます。</p>
+      <h3>${tr('記録を書き出す', 'Export progress')}</h3>
+      <p>${tr(`下の文字列が、いまの記録（${n}ページ・話ぶん）です。メモなどに貼るか、ファイルに保存して取っておいてください。<br>
+      新しいアイコンや別の端末で「記録を読み込む」に入れると、元に戻せます。`, `The text below is your progress (${n} pages/stories). Paste it into a note or save it as a file.<br>
+      To restore it, use “Import progress” on the new icon or device.`)}</p>
       <textarea class="code" id="export-code" readonly rows="4">${esc(code)}</textarea>
       <div class="row">
-        <button class="primary" data-act="copy-code">コピー</button>
-        <button data-act="save-code">ファイルに保存</button>
-        <button data-act="modal-close">閉じる</button>
+        <button class="primary" data-act="copy-code">${tr('コピー', 'Copy')}</button>
+        <button data-act="save-code">${tr('ファイルに保存', 'Save as a file')}</button>
+        <button data-act="modal-close">${tr('閉じる', 'Close')}</button>
       </div>
       <p class="modal-msg" id="export-msg"></p>
-      <p class="muted small">${persisted ? 'このブラウザには「記録を消さないで」とお願いしてあります。' : 'ブラウザによっては、空き容量が少ないときなどに記録が消えることがあります。ときどき書き出しておくと安心です。'}</p>`);
+      <p class="muted small">${persisted ? tr('このブラウザには「記録を消さないで」とお願いしてあります。', 'This browser has been asked not to delete your progress.') : tr('ブラウザによっては、空き容量が少ないときなどに記録が消えることがあります。ときどき書き出しておくと安心です。', 'Some browsers may delete saved data, for example when storage runs low. Export from time to time to be safe.')}</p>`);
   }
   async function copyCode() {
-    const box = document.getElementById('export-code');
-    if (!box) return;
-    try {
-      await navigator.clipboard.writeText(box.value);
-      setMsg('export-msg', 'コピーしました。メモなどに貼って取っておいてください。');
-      markExported();
-    } catch (e) {
-      // 新しいやり方でコピーできないときは古いやり方を試し、それもだめなら選んだ状態にして手でコピーしてもらう
-      box.focus();
-      box.select();
-      let ok = false;
-      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
-      if (ok) {
-        setMsg('export-msg', 'コピーしました。メモなどに貼って取っておいてください。');
-        markExported();
-      } else {
-        setMsg('export-msg', 'うまくコピーできませんでした。文字列を選んだので、長押し（または Ctrl+C）でコピーしてください。', true);
-      }
-    }
+    if (await copyFrom('export-code', 'export-msg', tr('コピーしました。メモなどに貼って取っておいてください。', 'Copied. Paste it into a note and keep it safe.'))) markExported();
   }
   function saveCodeFile() {
     const box = document.getElementById('export-code');
@@ -1567,44 +1621,42 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMsg('export-msg', `「${name}」として保存しました。`);
+    setMsg('export-msg', tr(`「${name}」として保存しました。`, `Saved as “${name}”.`));
     markExported();
   }
 
   function openImport() {
     openModal(`
-      <h3>記録を読み込む</h3>
-      <p>書き出した記録の文字列を貼るか、保存したファイルを選んでください。<br>
-      いまの記録と合わせて、どこまで進んだかと点数は<b>高いほう</b>を残します（いまの記録は消えません）。</p>
+      <h3>${tr('記録を読み込む', 'Import progress')}</h3>
+      <p>${tr(`書き出した記録の文字列を貼るか、保存したファイルを選んでください。<br>
+      いまの記録と合わせて、どこまで進んだかと点数は<b>高いほう</b>を残します（いまの記録は消えません）。`, `Paste the exported text, or choose the saved file.<br>
+      It is merged with your current progress, and the <b>higher</b> scores are kept (nothing is lost).`)}</p>
       <textarea class="code" id="import-code" rows="4" placeholder="FUSEJI1:……"></textarea>
       <div class="row">
-        <label class="filebtn">ファイルを選ぶ<input type="file" id="import-file" accept=".txt,text/plain" hidden></label>
-        <button class="primary" data-act="do-import">読み込む</button>
-        <button data-act="modal-close">閉じる</button>
+        <label class="filebtn">${tr('ファイルを選ぶ', 'Choose a file')}<input type="file" id="import-file" accept=".txt,text/plain" hidden></label>
+        <button class="primary" data-act="do-import">${tr('読み込む', 'Import')}</button>
+        <button data-act="modal-close">${tr('閉じる', 'Close')}</button>
       </div>
       <p class="modal-msg" id="import-msg"></p>`);
     document.getElementById('import-file').addEventListener('change', async e => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
       document.getElementById('import-code').value = await f.text();
-      setMsg('import-msg', `「${f.name}」を開きました。「読み込む」を押してください。`);
+      setMsg('import-msg', tr(`「${f.name}」を開きました。「読み込む」を押してください。`, `Opened “${f.name}”. Now press “Import”.`));
     });
   }
   function doImport() {
     const box = document.getElementById('import-code');
     const d = parseCode(box && box.value);
     if (!d) {
-      setMsg('import-msg', '記録として読めませんでした。「FUSEJI1:」から始まる文字列を、最後までそのまま貼ってください。', true);
+      setMsg('import-msg', tr('記録として読めませんでした。「FUSEJI1:」から始まる文字列を、最後までそのまま貼ってください。', 'This could not be read. Paste the whole text, starting with “FUSEJI1:”.'), true);
       return;
     }
     const before = countPlayed(loadAll());
     const merged = mergeProgress(loadAll(), d.progress);
     saveAll(merged);
-    if (d.kinds && typeof d.kinds === 'object') {
-      // 読みの地図は、今の端末に無いページの分だけ足す（今の端末の記録を優先）
-      const k = Object.assign({}, d.kinds, loadKinds());
-      storageSet(KINDS_KEY, JSON.stringify(k));
-    }
+    storageSet(KINDS_KEY, JSON.stringify(mergeKinds(loadKinds(), d.kinds)));
+    storageSet(DAILY_KEY, JSON.stringify(mergeDaily(loadDaily(), d.daily)));
     if (d.dir === 'v' || d.dir === 'h') {
       dir = d.dir;
       storageSet(DIR_KEY, dir);
@@ -1612,7 +1664,7 @@
     askPersist();
     renderHome();
     const after = countPlayed(merged);
-    setMsg('import-msg', `読み込みました。記録のあるページ・話：${before} → ${after}`);
+    setMsg('import-msg', tr(`読み込みました。記録のあるページ・話：${before} → ${after}`, `Imported. Pages/stories with a record: ${before} → ${after}`));
   }
 
   document.addEventListener('input', e => {
@@ -1623,18 +1675,20 @@
     if (i !== undefined && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) S.values[Number(i)] = e.target.value;
   });
 
+  // 漢字の変換を決める Enter か。Safari は isComposing を立てずに、キーの番号 229 だけで知らせることがある
+  const composing = e => e.isComposing || e.keyCode === 229;
   // Enter で次の伏字へ（文の欄は Ctrl+Enter）
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closeModal(); closeSheet(true); closeEditor(); closeReader(); return; }
     // 入力窓：Enter で次の伏字へ（最後なら閉じる）。文の欄は改行のまま
-    if (e.key === 'Enter' && !e.isComposing && e.target.id === 'ed-input' && e.target.tagName === 'INPUT') {
+    if (e.key === 'Enter' && !composing(e) && e.target.id === 'ed-input' && e.target.tagName === 'INPUT') {
       e.preventDefault();
       const list = writable();
       const next = list[list.indexOf(edAt) + 1];
       if (next === undefined) closeEditor(); else openEditor(next);
       return;
     }
-    if (e.key !== 'Enter' || e.isComposing || !S || S.checked) return;
+    if (e.key !== 'Enter' || composing(e) || !S || S.checked) return;
     const t = e.target;
     if (t.tagName === 'TEXTAREA' && !(e.ctrlKey || e.metaKey)) return;
     if (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA') return;

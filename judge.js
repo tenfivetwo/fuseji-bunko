@@ -7,6 +7,7 @@
 //     前後の本文まで書いた答え（「雨が」の「が」が本文にあるとき）は、その分を除いて比べる
 // - 句・文の伏字では、鍵語のすぐあとが打ち消し（ない・なかった・ず・ません）になっているかを見本と比べる
 //     見本が「おいしかった」なのに「おいしくなかった」と書いたら、その鍵語は入っていないとみなす
+//     「ずっと」「ずいぶん」「なくなる」など、打ち消しに見えるだけの言葉は数えない
 (function (root) {
   'use strict';
   const Y = () => (root.Yomi && root.Yomi.ready ? root.Yomi : null);
@@ -134,18 +135,42 @@
   }
 
   // ---- 打ち消し ----
-  const NEG = /^(ない|なかっ|なく|なけれ|なきゃ|ず|ません)/;
   const isNegKey = k => /ない|なかっ|なく|なけれ|ません|ず$/.test(k);
-  // s の位置 end（文字の番号）のすぐあとが打ち消しか。間に2字までの送りがな（く・て・てい・られ・では）を許す
-  function negatedAt(s, end) {
-    const rest = [...s].slice(end).join('');
-    for (let k = 0; k <= 2; k++) {
-      const mid = rest.slice(0, k);
-      if (k && (!/^[ぁ-ゖ]+$/.test(mid) || /[がをにへとのや]/.test(mid))) break;
-      if (NEG.test(rest.slice(k))) return true;
-    }
-    return false;
+  // 打ち消しに見えるが、ちがう言葉
+  //   泣いた・内緒／失くした／〜なくちゃ・〜なければならない（しなければ、の意味）／〜ないわけがない・〜ないはずがない（打ち消しの打ち消し）
+  const NOT_NAI = /^(?:ない(?:て|た|しょ|わけ[がは]な|はず[がは]な)|なく(?:し|す|さ|ちゃ|ては(?:なら|いけ|だめ))|なけれ(?:ばなら|ばいけ|ばだめ|ばと[思お言い]|ばと$)|なきゃ)/;
+  //   ずっと・ずつ・ずいぶん・ずぶぬれ など／〜ずにはいられない
+  const NOT_ZU = /^ず(?:っ|つ(?!ぶや|づけ|い[にて])|いぶん|いっと|ぶ|ら[りっ]|る(?:い|ず|ずる)|れ[てたる]|し[りん]|き(?:ず|ん)|んず|うず|たず|にはい[られ]|にはおら)/;
+  const NEG = /^(?:ない|なかっ|なく|なけれ|ありません|ません|ず)/;
+  // 鍵語から少し離れた打ち消し：笑っていない・笑ってくれなかった・笑おうとしなかった・〜とは思わなかった・〜わけではない・〜はずがない
+  const FAR = /^[ぁ-ゖ]{0,3}?(?:[てで][はも]?(?:い|くれ|もらえ)|[うおこごそとのぼもろよ]うと[はも]?し|とは[思お](?:も)?わ|わけ(?:では|じゃ)|はず[はが])/;
+  // 文字の並び chars の i 番目からが打ち消しか
+  function isNegAt(chars, i) {
+    const rest = chars.slice(i).join(''), prev = chars[i - 1] || '', before = chars.slice(Math.max(0, i - 3), i).join('');
+    if (!NEG.test(rest) || NOT_NAI.test(rest) || NOT_ZU.test(rest)) return false;
+    // 「ず」の前は、読まず・見ず・食べず のような形だけ（はずかしい・星くず は打ち消しではない）。「思わず」は、うっかり、の意味
+    if (rest[0] === 'ず' && (/[うくすつぬふむゆるぐずづぶおそとのほもよろをごぞどぼはぁぃぅぇぉゃゅょっ]/.test(prev) || /(?:思|おも)わ$/.test(before))) return false;
+    if (rest[0] === 'な' && /[少危切]$|すく$|あぶ$|しか$/.test(before)) return false; // 少ない・危ない・切ない・〜しかない
+    // 「手紙はなくなった」は、物が無くなること。「笑わなくなった」「おいしくなくなった」は打ち消し
+    if (/^なくな[っりるら]/.test(rest) && /[はもが]/.test(prev)) return false;
+    if (/^ない(?:か|の|で(?:す|しょ))/.test(rest) && prev === 'ゃ') return false; // 〜じゃないか
+    return true;
   }
+  // s の位置 end（文字の番号）のすぐあとが打ち消しなら、打ち消しの始まる位置（なければ -1）
+  // 間に2字までの送りがな（く・て・てい・られ・では）と、FAR の言い方を許す
+  function negPos(s, end) {
+    const chars = [...s];
+    const at = i => isNegAt(chars, i);
+    for (let k = 0; k <= 2; k++) {
+      const mid = chars.slice(end, end + k).join('');
+      if (k && (!/^[ぁ-ゖ]+$/.test(mid) || /[がをにへとのや]/.test(mid))) break;
+      if (at(end + k)) return end + k;
+    }
+    const far = chars.slice(end).join('').match(FAR);
+    if (far && at(end + [...far[0]].length)) return end + [...far[0]].length;
+    return -1;
+  }
+  const negatedAt = (s, end) => negPos(s, end) >= 0;
   // 鍵語 k が文 n のどこで終わるか（文字の番号の一覧）。ひらがな3文字以上の鍵語は読みでも探す
   function keyEnds(n, k) {
     const nk = norm(k);
@@ -162,8 +187,11 @@
   // ていねいな言い方・くだけた言い方を、文の中のどこでもふつうの言い方に（五段と一段の2とおり）
   function sentenceForms(n) {
     const out = new Set([n]);
+    // 「ありません」は「ない」、「ていません」は「ていない」（五段の決まりだと「あらない」「てわない」になってしまう）
+    const base = n.replace(/ありませんでした/g, 'なかった').replace(/ありません/g, 'ない')
+      .replace(/([てで])いませんでした/g, '$1いなかった').replace(/([てで])いません/g, '$1いない');
     for (const godan of [true, false]) {
-      let s = n.replace(/(.)(ませんでした|ません|ました|まして|ます)/g, (all, c, end) => {
+      let s = base.replace(/(.)(ませんでした|ません|ました|まして|ます)/g, (all, c, end) => {
         const kind = { ませんでした: 'naita', ません: 'nai', ました: 'ta', まして: 'te', ます: 'ru' }[end];
         const f = plainFrom(c, kind);
         return godan && GODAN[c] ? f[f.length - 1] : f[0];
@@ -178,12 +206,12 @@
   // 含まれていることがある（「話さ」「黙」）ので、向きは比べない
   const hasNeg = s => /ない|なかっ|なく|なけれ|ません|[ぁ-ゖ]ず(?:に|$)/.test(s);
 
-  // 文の形 f の中で、打ち消された鍵語の終わりの位置（打ち消しの鍵語「なかっ」がそこに付いていたら数えない）
+  // 文の形 f の中で、鍵語を打ち消している言葉の始まる位置（打ち消しの鍵語「なかっ」がそこに付いていたら数えない）
   function flippedEnds(f, keys) {
     const out = [];
     for (const k of keys) {
       if (isNegKey(norm(k))) continue;
-      for (const e of keyEnds(f, k)) if (negatedAt(f, e)) out.push(e);
+      for (const e of keyEnds(f, k)) { const at = negPos(f, e); if (at >= 0) out.push(at); }
     }
     return out;
   }
@@ -199,7 +227,7 @@
         const nk = norm(k);
         if (isNegKey(nk)) {
           const len = [...nk].length;
-          if (ends.some(e => !flipped.some(fe => e - len >= fe && e - len <= fe + 2))) return 'hit';
+          if (ends.some(e => !flipped.includes(e - len))) return 'hit';
         } else if (!check || ends.some(e => !negatedAt(f, e))) return 'hit';
         flip = true;
       }

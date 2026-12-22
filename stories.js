@@ -11,6 +11,7 @@ window.STORIES = [
     id: 'amayadori',
     title: '雨やどりの詩集',
     intro: '雨の午後、祖父の古本屋に、傘を持たない女性がやってきた。',
+    introEn: '“The Poetry Book in the Rain”: one rainy afternoon, a woman without an umbrella comes into Grandfather’s used bookshop.',
     pages: [
       {
         level: 1,
@@ -112,6 +113,7 @@ window.STORIES = [
     id: 'ongakushitsu',
     title: '夜の音楽室',
     intro: 'だれもいない音楽室で、ピアノが鳴るといううわさ。確かめに行った二人が見たものは。',
+    introEn: '“The Music Room at Night”: they say the piano plays when nobody is there. Two friends go to find out.',
     pages: [
       {
         level: 1,
@@ -206,6 +208,7 @@ window.STORIES = [
     id: 'getsumen',
     title: '月面のパン屋',
     intro: '月の基地でただ一軒のパン屋。ある朝、小麦粉が届かなくなった。',
+    introEn: '“The Bakery on the Moon”: the only bakery on the moon base. One morning, the flour stops coming.',
     pages: [
       {
         level: 1,

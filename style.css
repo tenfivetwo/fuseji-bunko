@@ -50,7 +50,7 @@ button:disabled { cursor: default; opacity: .45; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row.center { justify-content: center; }
 
-button:not(.link):not(.blank):not(.toc-item):not(.opt):not(.chip):not(.seg-btn):not(.editbtn):not(.sentbtn) {
+button:not(.link):not(.blank):not(.toc-item):not(.opt):not(.chip):not(.seg-btn):not(.editbtn):not(.sentbtn):not(.echo-btn) {
   border: 1px solid var(--line); background: var(--paper); border-radius: 999px;
   padding: 8px 18px;
 }
@@ -278,6 +278,7 @@ body.editing { overflow: hidden; }
 }
 .miss.part { color: var(--part); background: var(--part-bg); }
 .blank.missed input, .blank.missed .editbtn { border-block-end-color: var(--ng); }
+.blank.choice.missed { box-shadow: inset 0 0 0 1.5px var(--ng); }
 .sent.missed textarea, .sent.missed .sentbtn { border-inline-start-color: var(--ng); }
 .retry-msg { margin: 0 0 12px; }
 .tries-note { margin: 8px 0 0; }
@@ -379,9 +380,9 @@ ruby rt { font-size: .5em; font-family: var(--sans); color: var(--muted); }
 .echo-list { list-style: none; margin: 0; padding: 0; }
 .echo-list li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-top: 1px dashed var(--line); }
 .echo-list li:first-child { border-top: 0; }
-.echo-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; min-inline-size: 7.5em; }
+.echo-btn { flex: none; border: 1px solid var(--line); background: var(--paper); display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 6px; border-radius: 999px; min-inline-size: 7.5em; }
 .echo-btn:disabled { opacity: 1; cursor: default; }
-.echo-btn.on { background: var(--part-bg) !important; border-color: var(--part) !important; }
+.echo-btn.on { background: var(--part-bg); border-color: var(--part); }
 .echo-btn .num { color: var(--accent); }
 .kind-chip { font-size: .8em; color: var(--muted); }
 .echo-note { line-height: 1.7; font-size: .95em; }

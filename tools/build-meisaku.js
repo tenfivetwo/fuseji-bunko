@@ -34,7 +34,9 @@ async function cached(url) {
   const file = path.join(DATA, path.basename(url));
   if (!fs.existsSync(file)) {
     fs.mkdirSync(DATA, { recursive: true });
-    execFileSync('curl', ['-sSfL', '--max-time', '60', '-o', file, url]);
+    // 途中で切れたファイルを使い続けないよう、別の名前で受け取り、終わってから名前を変える
+    execFileSync('curl', ['-sSfL', '--max-time', '60', '-o', file + '.part', url]);
+    fs.renameSync(file + '.part', file);
     await new Promise(r => setTimeout(r, 1000)); // 青空文庫に負担をかけないよう、1秒ずつ空ける
   }
   return fs.readFileSync(file);
